@@ -1,5 +1,5 @@
 // Service worker tối thiểu (2.1): lưu khung app để mở nhanh/ngoại tuyến.
-const CACHE = 'harry-ai-v16';
+const CACHE = 'harry-ai-v17';
 const FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -16,6 +16,18 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  const u = new URL(e.request.url);
+  // 2.10: thư viện Supabase (CDN) cũng lưu lại để mở app khi mất mạng
+  if (u.hostname === 'cdn.jsdelivr.net') {
+    e.respondWith(
+      fetch(e.request).then((r) => {
+        if (r.ok) { const cp = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, cp)); }
+        return r;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  if (u.origin !== self.location.origin) return; // gọi Supabase: để trình duyệt tự xử lý
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }).catch(() => caches.match(e.request))
   );

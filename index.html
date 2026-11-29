@@ -107,6 +107,8 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
 .btn-chu{background:none;border:none;color:#1a73e8;padding:9px 12px;font-size:14px;border-radius:4px}
 .btn-chu:hover{background:#f1f3f4}
 .btn-do{color:#d93025}
+#bao-mm{background:#fef7e0;color:#7a4a00;border-bottom:1px solid #f9ab00;padding:6px 12px;font-size:13px;text-align:center;position:sticky;top:0;z-index:50}
+#bao-mm[hidden]{display:none}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#323232;color:#fff;padding:12px 18px;border-radius:4px;display:none;z-index:40;max-width:90vw}
 .ev.keo{opacity:.85;z-index:9;box-shadow:0 4px 12px rgba(0,0,0,.4);cursor:grabbing}
 .ev{touch-action:pan-y;user-select:none;-webkit-user-select:none}
@@ -209,6 +211,8 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
     <button class="btn-chu" id="btnRaLoi" hidden style="margin-top:10px">Đăng xuất</button>
   </div>
 </div>
+
+<div id="bao-mm" hidden>Đang mất mạng — chỉ xem được dữ liệu đã tải, chưa thêm/sửa được.</div>
 
 <div id="app" hidden>
   <header>
@@ -319,15 +323,31 @@ let EV = [], RAW = [], CATS = [], YT = [];
 let user = null;
 const cat = (id) => CATS.find((c) => c.id === id) || CATS[0] || { ten: '?', mau: '#1a73e8' };
 
-function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 3500); }
+/* ---------- Mất mạng (2.10): xem bản đã lưu trong máy, không sửa được ---------- */
+const luuMay = (k, d) => { try { localStorage.setItem('mm-' + k, JSON.stringify(d)); } catch (_) { /* đầy bộ nhớ: bỏ qua */ } };
+const docMay = (k) => { try { return JSON.parse(localStorage.getItem('mm-' + k)); } catch (_) { return null; } };
+let matMang = false;
+function datMatMang(v) {
+  if (v === matMang) return;
+  matMang = v; $('bao-mm').hidden = !v;
+}
+function loiMang(m) { return /failed to fetch|network|load failed|fetch/i.test(String(m || '')); }
+function toast(t) {
+  if (loiMang(t)) { t = 'Đang mất mạng — chưa lưu được. Chỉ xem được dữ liệu đã tải.'; datMatMang(true); }
+  const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (e.style.display = 'none'), 3500); }
 
 /* ---------- Đăng nhập + kiểm tra chủ app ---------- */
 function tbVao(t, loi) { $('tb-vao').textContent = t; $('tb-vao').className = loi ? 'loi' : ''; }
 
 async function kiemTraChu(u) {
-  const r = await sb.from('app_owner').select('user_id');
-  if (r.error) throw r.error;
-  if (r.data.length) return r.data.some((x) => x.user_id === u.id);
+  let r;
+  try { r = await sb.from('app_owner').select('user_id'); } catch (e) { r = { error: e }; }
+  if (r.error) {
+    // mất mạng: nếu máy này từng xác nhận đúng chủ app thì cho xem bản đã lưu
+    if (loiMang(r.error.message || r.error) && docMay('chu') === u.id) { datMatMang(true); return true; }
+    throw r.error;
+  }
+  if (r.data.length) { const ok = r.data.some((x) => x.user_id === u.id); if (ok) luuMay('chu', u.id); return ok; }
   const ins = await sb.from('app_owner').insert({ user_id: u.id });
   return !ins.error;
 }
@@ -362,9 +382,11 @@ sb.auth.onAuthStateChange((ev) => { if (ev !== 'TOKEN_REFRESHED') setTimeout(cap
 /* ---------- Dữ liệu ---------- */
 let daDangKy = false;
 async function batDau() {
-  await donRac();
+  if (!matMang) await donRac().catch(() => {});
   await Promise.all([taiLoai(), taiSuKien(), taiYTuong()]);
   veTatCa(); veY();
+  window.addEventListener('offline', () => datMatMang(true));
+  window.addEventListener('online', async () => { await Promise.all([taiLoai(), taiSuKien(), taiYTuong()]); veTatCa(); veY(); });
   if (!daDangKy) {
     daDangKy = true;
     sb.channel('lich-dong-bo')
@@ -376,21 +398,21 @@ async function batDau() {
     document.addEventListener('visibilitychange', async () => { if (!document.hidden && user) { await Promise.all([taiSuKien(), taiYTuong()]); veLich(); veY(); } });
   }
 }
-async function taiLoai() {
-  const r = await sb.from('loai_viec').select('*').order('thu_tu');
-  if (r.error) return toast('Lỗi tải loại việc: ' + r.error.message);
-  CATS = r.data;
+/* Tải có dự phòng: được thì lưu vào máy; mất mạng thì dùng bản đã lưu */
+async function taiCoMay(khoa, truyVan, dat, loiMoTa) {
+  let r;
+  try { r = await truyVan(); } catch (e) { r = { error: e }; }
+  if (r.error) {
+    const c = docMay(khoa);
+    if (loiMang(r.error.message || r.error) && c) { dat(c); datMatMang(true); return; }
+    return toast(loiMoTa + r.error.message);
+  }
+  dat(r.data); luuMay(khoa, r.data);
+  if (matMang && navigator.onLine) datMatMang(false);
 }
-async function taiYTuong() {
-  const r = await sb.from('y_tuong').select('*').is('xoa_luc', null).order('thu_tu');
-  if (r.error) return toast('Lỗi tải ý tưởng: ' + r.error.message + ' (đã chạy file SQL 2.6 chưa?)');
-  YT = r.data;
-}
-async function taiSuKien() {
-  const r = await sb.from('su_kien').select('*').is('xoa_luc', null).order('bat_dau');
-  if (r.error) return toast('Lỗi tải lịch: ' + r.error.message);
-  RAW = r.data;
-}
+const taiLoai = () => taiCoMay('loai', () => sb.from('loai_viec').select('*').order('thu_tu'), (d) => { CATS = d; }, 'Lỗi tải loại việc: ');
+const taiYTuong = () => taiCoMay('ytuong', () => sb.from('y_tuong').select('*').is('xoa_luc', null).order('thu_tu'), (d) => { YT = d; }, 'Lỗi tải ý tưởng: ');
+const taiSuKien = () => taiCoMay('sukien', () => sb.from('su_kien').select('*').is('xoa_luc', null).order('bat_dau'), (d) => { RAW = d; }, 'Lỗi tải lịch: ');
 const LAP_TEN = { none: 'Không lặp', day: 'Hằng ngày', week: 'Hằng tuần', month: 'Hằng tháng' };
 /* Bung sự kiện lặp thành từng lần trong khoảng [from, to) */
 function bung(from, to) {
@@ -642,7 +664,7 @@ async function luu(ev) {
     $('bLuu').disabled = true;
     r = ev ? await sb.from('su_kien').update(row).eq('id', ev.id) : await sb.from('su_kien').insert(row);
   }
-  if (r.error) return toast('Lưu lỗi: ' + r.error.message);
+  if (r.error) { $('bLuu').disabled = false; return toast('Lưu lỗi: ' + r.error.message); }
   dongHop(); toast(ev ? 'Đã lưu thay đổi' : 'Đã thêm sự kiện');
   await taiSuKien(); veLich();
 }
