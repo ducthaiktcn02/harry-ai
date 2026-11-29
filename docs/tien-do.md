@@ -1,7 +1,7 @@
 # Tiến độ — Harry AI
 
 ## Đang ở
-**Giai đoạn 2.9 (Bản tin: dịch/tóm tắt + gửi 8:00) XONG, người dùng chốt 2026-11-29 (Telegram nhận đúng 3 ngày liên tiếp); 2.8, 2.7, 2.6, 2.5b đã chốt.** Tiếp theo: **2.10 Hoàn thiện** (xem khi mất mạng, giao diện điện thoại gọn, sửa lỗi sau khi dùng thử). `demo/index.html` là mẫu giao diện chuẩn.
+**BẢN ĐẦU XONG: 2.10 Hoàn thiện người dùng chốt 2026-11-29 (hết roadmap bản đầu).** Việc 'Để sau' (đồng bộ Google Calendar 2 chiều, quản lý video affiliate) chỉ làm khi người dùng yêu cầu. Trước đó: Giai đoạn 2.9 (Bản tin: dịch/tóm tắt + gửi 8:00) XONG, người dùng chốt 2026-11-29 (Telegram nhận đúng 3 ngày liên tiếp); 2.8, 2.7, 2.6, 2.5b đã chốt.** Tiếp theo: **2.10 Hoàn thiện** (xem khi mất mạng, giao diện điện thoại gọn, sửa lỗi sau khi dùng thử). `demo/index.html` là mẫu giao diện chuẩn.
 - Kho: https://github.com/ducthaiktcn02/harry-ai (công khai) · Trang: https://ducthaiktcn02.github.io/harry-ai/ (Pages từ nhánh `main`, thư mục gốc).
 - Máy đã cài `gh` (winget) và đăng nhập tài khoản `ducthaiktcn02`; đường dẫn `C:\Program Files\GitHub CLI\gh.exe` (trong Bash có thể chưa có trong PATH → dùng đường dẫn đầy đủ). git đã đặt tên/email noreply chỉ riêng kho này.
 - Bằng chứng: `docs/bang-chung/2.1/trang-dien-thoai.png` (chụp khổ điện thoại, trang online) + kiểm tra manifest/service worker OK. Script: `tools/chup_bang_chung.py` (chạy `py -3.12 ...` KHÔNG dùng `-I`; dùng `channel="chrome"` vì Playwright chưa tải Chromium riêng).
