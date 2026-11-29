@@ -61,7 +61,7 @@ Quyết định ở Bước D: **bản tin 8:00 chạy trên Supabase** (hẹn g
 - Xong khi: bản tin đến Telegram đúng 8:00 hai ngày liên tiếp.
 - Bằng chứng: ảnh Telegram + trang Bản tin trong app.
 
-### 2.10 Hoàn thiện
+### 2.10 Hoàn thiện — code xong 2026-11-29 (mất mạng chỉ-đọc + giao diện điện thoại gọn; chờ người dùng thử iPhone)
 - Làm: xem khi mất mạng (chỉ đọc), giao diện điện thoại gọn, sửa lỗi người dùng báo sau khi dùng thử thật 3–5 ngày.
 - Xong khi: người dùng dùng ổn, không còn lỗi lớn.
 - Bằng chứng: danh sách lỗi đã sửa trong `docs/loi-da-gap.md`.
