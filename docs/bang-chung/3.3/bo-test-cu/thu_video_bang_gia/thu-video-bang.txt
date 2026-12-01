@@ -1,0 +1,91 @@
+0) File SQL 3.2 (kiểm chữ)
+  ĐẠT   Thêm cột nhac_phut int vào video_aff, an toàn chạy lại (if not exists, drop constraint if exists)
+  ĐẠT   Có ràng buộc 0..10080 như sự kiện
+  ĐẠT   Chỉ phần dán chạy được: không có dòng lệnh ngoài SQL/chú thích
+1) Bảng 5 cột
+  ĐẠT   Mở thẳng bảng: 5 cột đúng thứ tự trạng thái
+  ĐẠT   Tên cột tiếng Việt + số thẻ: Đã quay có 2
+  ĐẠT   Thẻ nằm đúng cột (Kem chống nắng ở Lên lịch, Băng vệ sinh ở Đã đăng)
+  ĐẠT   Thẻ hiện kênh + giờ đăng + 🔔 (có nhắc) + hoa hồng
+  ĐẠT   Có nút chuyển Bảng / Danh sách, đang ở Bảng
+2) Kéo thả đổi trạng thái (chuột)
+  ĐẠT   Kéo Son kem Đã dựng -> Lên lịch: trạng thái lưu, sua_luc mới
+  ĐẠT   Thẻ chuyển sang cột Lên lịch, các cột khác không thay đổi dữ liệu
+  ĐẠT   Có toast báo chuyển
+  ĐẠT   Thả lại cùng cột: không đổi
+  ĐẠT   Thả ra ngoài các cột: không đổi, không treo (thẻ không còn nổi)
+  ĐẠT   Bấm (không kéo) vào thẻ mở form sửa video
+  ĐẠT   Kéo xong KHÔNG tự mở form (chỉ khi bấm)
+3) Kéo sang 'Đã đăng': hoa hồng trống thì nhắc nhập
+  ĐẠT   Trạng thái đã lưu Đã đăng ngay khi thả
+  ĐẠT   Hộp thoại video mở với lời nhắc nhập hoa hồng, con trỏ ở ô hoa hồng
+  ĐẠT   Nhập hoa hồng 320000 rồi Lưu 1 lần: lưu hoa hồng, thẻ ở Đã đăng hiện +320.000
+  ĐẠT   Bỏ qua (Huỷ) vẫn được: video vẫn Đã đăng, hoa hồng trống
+  ĐẠT   Kéo lùi Đã đăng -> Đã quay được, giữ hoa hồng 185000, không hiện nhắc
+  ĐẠT   Kéo lại sang Đã đăng khi ĐÃ có hoa hồng: không nhắc
+4) Lọc kênh + trạng thái, chuyển Danh sách
+  ĐẠT   Lọc kênh TikTok: chỉ thẻ TikTok (Kem chống nắng, Băng vệ sinh, Nồi chiên), vẫn 5 cột
+  ĐẠT   Thêm lọc Đã đăng: chỉ còn cột Đã đăng với 2 thẻ TikTok
+  ĐẠT   Chuyển Danh sách: bảng thành 2 dòng, lọc giữ nguyên
+  ĐẠT   Nhớ kiểu hiển thị (Danh sách) sau khi tải lại
+  ĐẠT   Về Bảng, bỏ lọc: đủ 6 thẻ
+5) Form video có ô Nhắc
+  ĐẠT   Form mới có ô 'Nhắc qua Telegram' 5 lựa chọn, mặc định Không nhắc
+  ĐẠT   Lưu nhắc 15 phút cùng ngày giờ đăng
+  ĐẠT   Mở lại: ô Nhắc hiện 'Trước 15 phút'
+  ĐẠT   Chọn Tuỳ chỉnh: hiện ô số phút
+  ĐẠT   Tuỳ chỉnh 45 phút được lưu
+  ĐẠT   Mở lại: hiện Tuỳ chỉnh 45
+  ĐẠT   Xoá ngày đăng thì nhắc tự về rỗng (không nhắc khi không có giờ)
+  ĐẠT   Chưa chạy SQL 3.2: video VẪN lưu được (bỏ phần nhắc) + toast nhắc chạy SQL
+6) Video có giờ đăng hiện trong Lịch (không tạo bản sao trong su_kien)
+  ĐẠT   Tuần này: Kem chống nắng (có giờ đăng) hiện trong lịch với 🎬
+  ĐẠT   Video không có giờ đăng KHÔNG hiện (Serum, Máy sấy)
+  ĐẠT   Video đã đăng có giờ vẫn hiện (Băng vệ sinh thứ 2)
+  ĐẠT   Cùng tồn tại với sự kiện thường (Họp khách)
+  ĐẠT   Màu loại 'Quay/làm video' (đỏ #d50000)
+  ĐẠT   Đúng giờ 10:00 (top = 10 x 48px), đúng ngày, dài 30 phút
+  ĐẠT   Không tạo bản sao trong bảng su_kien
+  ĐẠT   Bấm vào video trong lịch mở FORM VIDEO (không phải form sự kiện)
+  ĐẠT   Sự kiện thường vẫn mở form sự kiện như cũ
+7) Kéo video trong Lịch = đổi giờ đăng (lưới 15 phút)
+  ĐẠT   Kéo xuống 60px (=1h15) + sang ngày kế: giờ đăng +1 ngày 1h15 (lưới 15 phút)
+  ĐẠT   Chỉ giờ đăng đổi; trạng thái, nhắc, kênh giữ nguyên; sua_luc mới
+  ĐẠT   Vẫn không có bản sao trong su_kien (1 sự kiện thường)
+  ĐẠT   Lịch vẽ lại ở giờ mới (11:15)
+  ĐẠT   Toast báo giờ đăng mới
+  ĐẠT   Trang Video: thẻ hiện giờ đăng mới
+  ĐẠT   Form video cũng hiện giờ mới 11:15
+  ĐẠT   Đổi giờ trong form video -> lịch cập nhật 18:30
+8) Tháng, ngày, đồng bộ, xoá
+  ĐẠT   Lịch tháng có video (🎬 Kem chống nắng) trong ô ngày
+  ĐẠT   Bấm video ở lịch tháng mở form video
+  ĐẠT   Đồng bộ tức thì: video thêm ở máy khác hiện ngay trong lịch (đang ở trang Lịch)
+  ĐẠT   Xoá/vào thùng rác ở máy khác: biến mất khỏi lịch
+  ĐẠT   Xoá video từ form mở ở lịch: biến mất khỏi lịch, có xoa_luc (thùng rác)
+  ĐẠT   Không có lỗi JS: []
+9) Điện thoại: bảng + lịch + kéo nhấn giữ
+  ĐẠT   [390] Bảng 5 cột trên điện thoại: không làm trang cuộn ngang (390 <= 390), bảng tự cuộn ngang trong khung
+  ĐẠT   [390] Kéo NGAY không nhấn giữ: không đổi trạng thái (để cuộn)
+  ĐẠT   [390] Nhấn giữ: thẻ nổi lên
+  ĐẠT   [390] Nhấn giữ rồi kéo sang Đã quay: đổi trạng thái
+  ĐẠT   [390] Kéo sát mép phải: bảng tự cuộn sang các cột sau (scrollLeft 344)
+  ĐẠT   [390] Thả vào cột Đã đăng sau khi cuộn: đổi trạng thái + mở nhắc hoa hồng
+  ĐẠT   [390] Lịch ngày: video hiện (Kem chống nắng)
+  ĐẠT   [390] Lịch không cuộn ngang
+  ĐẠT   [390] Nhấn giữ + kéo video trong lịch xuống 48px: giờ đăng +1 giờ
+  ĐẠT   [390] Vẫn không có bản sao trong su_kien
+  ĐẠT   [390] Không có lỗi JS: []
+  ĐẠT   [320] Bảng 5 cột trên điện thoại: không làm trang cuộn ngang (320 <= 320), bảng tự cuộn ngang trong khung
+  ĐẠT   [320] Kéo NGAY không nhấn giữ: không đổi trạng thái (để cuộn)
+  ĐẠT   [320] Nhấn giữ: thẻ nổi lên
+  ĐẠT   [320] Nhấn giữ rồi kéo sang Đã quay: đổi trạng thái
+  ĐẠT   [320] Kéo sát mép phải: bảng tự cuộn sang các cột sau (scrollLeft 414)
+  ĐẠT   [320] Thả vào cột Đã đăng sau khi cuộn: đổi trạng thái + mở nhắc hoa hồng
+  ĐẠT   [320] Lịch ngày: video hiện (Kem chống nắng)
+  ĐẠT   [320] Lịch không cuộn ngang
+  ĐẠT   [320] Nhấn giữ + kéo video trong lịch xuống 48px: giờ đăng +1 giờ
+  ĐẠT   [320] Vẫn không có bản sao trong su_kien
+  ĐẠT   [320] Không có lỗi JS: []
+KẾT QUẢ: 79/79 ĐẠT
+TẤT CẢ ĐẠT

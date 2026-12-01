@@ -21,7 +21,7 @@ YT = [y('y1', 'Làm kênh review đồ bếp', 'chua_lam', 'cao', ['video'], 'Qu
 SK = [dict(id='e1', tieu_de='Họp cũ', ghi_chu=None, bat_dau=ago(40), ket_thuc=ago(40), ca_ngay=False, loai='cv', xoa_luc=ago(3), lap='none', lap_den=None, lap_ngoai=[])]
 CATS = [dict(id='cv', ten='Công việc', mau='#1a73e8', thu_tu=1)]
 FAKE = """
-window.__DB={su_kien:%s,y_tuong:%s}; window.__RT={}; let __n=100;
+window.__DB={su_kien:%s,y_tuong:%s,video_aff:[]}; window.__RT={}; let __n=100;
 const DEF={y_tuong:()=>({ghi_chu:null,trang_thai:'chua_lam',uu_tien:'vua',nhan:[],han:null,thu_tu:0,tao_luc:new Date().toISOString(),sua_luc:new Date().toISOString(),xoa_luc:null,nguon:null,link:null}),
  su_kien:()=>({xoa_luc:null,lap:'none',lap_den:null,lap_ngoai:[],ghi_chu:null})};
 window.supabase={createClient:()=>{
@@ -73,7 +73,7 @@ with sync_playwright() as p:
     pg.select_option("#fUu", "")  # mặc định
 
     say("1) Bảng 3 cột + cảnh báo để lâu")
-    check("3 cột Chưa làm / Đang làm / Đã xong", pg.locator(".lane").count() == 3)
+    check("3 cột Chưa làm / Đang làm / Đã xong", pg.locator("#yView .lane").count() == 3)
     check("Chưa làm có 2 thẻ, Đang làm 1, Đã xong 1", lane(pg, 'chua_lam').locator('.card').count() == 2 and lane(pg, 'dang_lam').locator('.card').count() == 1 and lane(pg, 'xong').locator('.card').count() == 1)
     check("Thẻ 'Làm kênh review' (20 ngày) có cảnh báo để lâu", pg.locator(".card:has-text('review đồ bếp') .old").count() == 1)
     check("Thẻ 'Mua micro' (2 ngày) KHÔNG cảnh báo", pg.locator(".card:has-text('Mua micro') .old").count() == 0)
@@ -169,7 +169,7 @@ with sync_playwright() as p:
 
     say("10) Điện thoại (390x800, cảm ứng): bảng, danh sách, nhấn giữ rồi kéo")
     ctx, pg, errs = mo(b, viewport=dict(width=390, height=800), has_touch=True, is_mobile=True, device_scale_factor=2)
-    check("Có thanh menu dưới (Lịch / Ý tưởng / Bản tin / Cài đặt)", pg.locator("#duoi a").count() == 4)
+    check("Có thanh menu dưới (Lịch / Ý tưởng / Video / Bản tin / Cài đặt)", pg.locator("#duoi a").count() == 5)
     pg.click("#duoi a[data-p=y]"); pg.wait_for_timeout(300)
     check("Mở được Kho ý tưởng từ thanh dưới", pg.locator("#p-y.on").count() == 1)
     shot(pg, "08-bang-dien-thoai.png")

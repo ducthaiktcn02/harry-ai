@@ -15,6 +15,7 @@ class Q implements PromiseLike<{ data: any; error: any }> {
   then<A, B>(ok?: (v: { data: any; error: any }) => A, ko?: (e: any) => B) { return Promise.resolve(this.chay()).then(ok, ko); }
   chay() {
     const f = F(); f.nhatKy.push(`${this.op} ${this.t}`);
+    if (f.nemBang?.[`${this.op}:${this.t}`]) throw new Error(f.nemBang[`${this.op}:${this.t}`]);
     const loi = f.loiBang?.[`${this.op}:${this.t}`];
     if (loi) return { data: null, error: { message: loi } };
     const D: Row[] = (f.db[this.t] ||= []);

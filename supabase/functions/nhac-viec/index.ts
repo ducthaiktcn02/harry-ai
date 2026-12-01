@@ -42,6 +42,18 @@ function cacLan(r: Row, from: number, to: number): number[] {
 const gio = (t: number) => new Date(t + VN).toISOString().slice(11, 16);
 const ngay = (t: number) => { const d = new Date(t + VN).toISOString().slice(0, 10).split('-'); return `${d[2]}/${d[1]}/${d[0]}`; };
 
+// 3.2: video affiliate có giờ đăng + mức nhắc cũng được nhắc như sự kiện thường (không đã đăng, không đã xoá).
+// Khoá chống trùng trong nhac_da_gui: su_kien_id = id video (uuid ngẫu nhiên, không thể trùng id sự kiện), lan = giờ đăng
+// (đổi giờ đăng => lần mới => được nhắc lại đúng giờ mới).
+type Video = { id: string; ten_sp: string; link_sp: string | null; kenh: string; trang_thai: string; dang_luc: string | null; ghi_chu: string | null; nhac_phut: number | null };
+function videoThanhViec(v: Video): Row | null {
+  if (!v.dang_luc || v.nhac_phut == null || v.trang_thai === 'da_dang') return null;
+  return {
+    id: v.id, tieu_de: `🎬 Đăng ${v.kenh}: ${v.ten_sp}`, ghi_chu: [v.ghi_chu, v.link_sp].filter(Boolean).join('\n') || null,
+    bat_dau: v.dang_luc, ket_thuc: v.dang_luc, ca_ngay: false, lap: 'none', lap_den: null, lap_ngoai: null, nhac_phut: v.nhac_phut,
+  };
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-key',
@@ -94,7 +106,14 @@ Deno.serve(async (req) => {
   const { data, error } = await sb.from('su_kien').select('*').is('xoa_luc', null).not('nhac_phut', 'is', null);
   if (error) return new Response(error.message, { status: 500 });
   let daGui = 0, pushGui = 0, pushChet = 0; const loi: string[] = [];
-  for (const r of (data || []) as Row[]) {
+  // 3.2: gộp video (lỗi/chưa có bảng hoặc cột nhac_phut thì chỉ ghi vào loi, sự kiện thường vẫn nhắc bình thường)
+  const viecVideo: Row[] = [];
+  try {
+    const vd = await sb.from('video_aff').select('*').is('xoa_luc', null).not('nhac_phut', 'is', null).not('dang_luc', 'is', null);
+    if (vd.error) loi.push('video_aff: ' + vd.error.message);
+    else for (const v of (vd.data || []) as Video[]) { const x = videoThanhViec(v); if (x) viecVideo.push(x); }
+  } catch (e: any) { loi.push('video_aff: ' + (e && e.message ? e.message : e)); }
+  for (const r of [...((data || []) as Row[]), ...viecVideo]) {
     const off = r.ca_ngay ? 8 * 3600000 : 0; // sự kiện cả ngày: tính từ 8:00 sáng
     const nh = r.nhac_phut * 60000;
     // Lần nào có (giờ_bắt_đầu + off − nhắc) rơi trong (now − 10 phút, now]

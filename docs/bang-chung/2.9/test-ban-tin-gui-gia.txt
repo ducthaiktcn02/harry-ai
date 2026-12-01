@@ -76,6 +76,19 @@
 [ĐẠT] Chưa chạy SQL (bảng ban_tin thiếu): báo lỗi rõ ràng, không gọi Gemini/Telegram
 [ĐẠT] Lưu bản tin lỗi (thiếu GRANT): báo lỗi, KHÔNG gửi Telegram (tránh gửi mà không lưu)
 [ĐẠT] Không có lịch/ý tưởng: phần đầu rỗng, bản tin vẫn đủ
+[ĐẠT] Video hôm nay: đúng 4 video, sắp theo giờ (00:00, 07:05, 19:30...) theo giờ VN
+[ĐẠT] Video hôm nay: bỏ Đã đăng, đã xoá, không giờ, giờ hỏng; ranh giới 23:59 hôm qua / 00:00 mai bị loại; 00:00 hôm nay được giữ
+[ĐẠT] Video hôm nay: đầu vào null/undefined/rác -> mảng rỗng, không ném lỗi
+[ĐẠT] Video hôm nay: tối đa 10 dòng
+[ĐẠT] Phần đầu: có khoá video khi có video; KHÔNG có khoá khi không có (dạng bản tin cũ giữ nguyên)
+[ĐẠT] Telegram (thuần): có khối "🎬 Video lên lịch hôm nay" ngay sau Lịch, kèm giờ + tên + kênh
+[ĐẠT] Telegram (thuần): tên video được escape HTML
+[ĐẠT] Telegram (thuần): không có video -> không có dòng video
+[ĐẠT] index.ts: bản tin lưu có video hôm nay (chỉ video chưa đăng, đúng ngày VN) + Telegram có dòng 🎬
+[ĐẠT] index.ts: không có video hôm nay -> bỏ dòng, bản tin vẫn đủ
+[ĐẠT] index.ts: LỖI đọc bảng video_aff (chưa chạy SQL) -> chỉ bỏ dòng video; bản tin vẫn tạo + gửi; không ghi lỗi vào cột loi
+[ĐẠT] index.ts: đọc bảng video_aff NÉM LỖI -> bản tin vẫn tạo + gửi, chỉ bỏ dòng video
+[ĐẠT] index.ts: lịch + ý tưởng + tin vẫn nguyên khi có dòng video (không phá phần cũ)
 [ĐẠT] CORS: OPTIONS trả ok; GET bị từ chối 405
 
-79/79 ĐẠT (deno 2.9.8 (stable, release, x86_64-pc-windows-msvc); chạy không có --allow-net: không mở mạng thật)
+92/92 ĐẠT (deno 2.9.8 (stable, release, x86_64-pc-windows-msvc); chạy không có --allow-net: không mở mạng thật)

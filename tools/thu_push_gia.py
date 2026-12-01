@@ -9,6 +9,8 @@ os.makedirs(OUT, exist_ok=True)
 s = open(os.path.join(ROOT, 'supabase/functions/nhac-viec/index.ts'), encoding='utf-8').read()
 s = re.sub(r"^import .*$", "", s, flags=re.M)
 s = re.sub(r"type Row = \{.*?\};\n", "", s, flags=re.S)
+s = re.sub(r"type Video = \{.*?\};\n", "", s, flags=re.S)
+s = s.replace("(v: Video): Row | null", "(v)").replace("const viecVideo: Row[] = []", "const viecVideo = []").replace(" as Video[]", "")
 s = s.replace("payload: { title: string; body: string; tag: string; url?: string }", "payload")
 s = s.replace("(r: Row, from: number, to: number): number[]", "(r, from, to)")
 s = s.replace("(sb: any", "(sb").replace("(d: any)", "(d)").replace("(e: any)", "(e)")
@@ -22,7 +24,7 @@ s = s.replace("const ngay = (t: number)", "const ngay = (t)").replace("const gio
 
 FAKE = r"""
 window.__R = async function(cfg){
-  const db = { su_kien: cfg.events, nhac_da_gui: cfg.daGui || [], push_dang_ky: cfg.subs.map((x,i)=>({id:'p'+i, endpoint:x, p256dh:'k', auth:'a'})) };
+  const db = { su_kien: cfg.events, nhac_da_gui: cfg.daGui || [], video_aff: cfg.videos || [], push_dang_ky: cfg.subs.map((x,i)=>({id:'p'+i, endpoint:x, p256dh:'k', auth:'a'})) };
   const tele = [], pushes = []; let chet = [];
   const env = { CRON_KEY:'ck', TELEGRAM_BOT_TOKEN:'tok', TELEGRAM_CHAT_ID:'chat', SUPABASE_URL:'u', SUPABASE_SERVICE_ROLE_KEY:'s', SUPABASE_ANON_KEY:'a', VAPID_PUBLIC_KEY:'pub', VAPID_PRIVATE_KEY:'pri', ...(cfg.env||{}) };
   Object.keys(env).forEach(k => env[k]===null && delete env[k]);

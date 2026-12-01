@@ -1,0 +1,49 @@
+Tháng hiện tại (giờ VN): 11/2026; tháng trước 10/2026; tháng sau 12/2026
+1) Tháng hiện tại
+  ĐẠT   Khối hoa hồng hiện, mặc định đúng tháng hiện tại (Tháng 11/2026)
+  ĐẠT   Tổng tháng = 1.750.000 đ (chỉ video Đã đăng có hoa hồng; bỏ chưa đăng/đã xoá/không hoa hồng/0)
+  ĐẠT   Định dạng tiền Việt có dấu chấm ngăn nghìn (1.750.000 đ)
+  ĐẠT   Chia theo kênh: TikTok 1.100.000 đ, Facebook 250.000 đ, Shopee Video 400.000 đ
+  ĐẠT   Kênh không có tiền (Instagram) không hiện
+  ĐẠT   Video không ngày đăng tính theo ngày sửa (C: 100.000 nằm trong TikTok = 1.000.000 + 100.000)
+  ĐẠT   Ranh giới đầu tháng giờ VN: video đăng 00:30 ngày 1 (còn là cuối tháng trước theo UTC) vẫn tính vào tháng này
+  ĐẠT   Ranh giới cuối tháng: 23:59 ngày cuối vẫn trong tháng này, 00:00 tháng sau KHÔNG vào tháng này
+2) Đổi tháng
+  ĐẠT   Bấm ‹: sang tháng trước Tháng 10/2026, tổng 570.000 đ
+  ĐẠT   Tháng trước: TikTok 500.000 đ (D đăng 23:30 ngày cuối), Instagram 70.000 đ; không có Facebook/Shopee
+  ĐẠT   Bấm › hai lần: tháng sau Tháng 12/2026, tổng 300.000 đ (video I đăng 00:00 ngày 1)
+  ĐẠT   Quay lại tháng này: đúng như lúc đầu
+  ĐẠT   Tháng trống (xa trong quá khứ, qua năm): tổng 0 đ, không có kênh
+  ĐẠT   Quay về tháng hiện tại sau khi bấm qua lại
+3) Hiện ở cả bảng 5 cột, lọc không đổi tổng, cập nhật khi sửa
+  ĐẠT   Lọc kênh chỉ đổi danh sách, KHÔNG đổi tổng hoa hồng tháng
+  ĐẠT   Khối hoa hồng hiện cả ở dạng bảng
+  ĐẠT   Chuyển video F sang Đã đăng (đăng trong tháng này): tổng tăng 999.999 đ => 2.749.999 đ
+  ĐẠT   Xoá video F (vào thùng rác): tổng trở lại 1.750.000 đ
+  ĐẠT   Đồng bộ từ máy khác (realtime): nhập hoa hồng cho J => Facebook 327.000 đ
+  ĐẠT   Không có lỗi JS: []
+4) Mất mạng: xem được tổng đã lưu, chỉ đọc
+  ĐẠT   Đã lưu bản video vào máy (mm-video)
+  ĐẠT   Thanh 'mất mạng' hiện
+  ĐẠT   Mất mạng: vẫn thấy tổng hoa hồng tháng 1.827.000 đ (từ bản lưu trong máy), đúng tháng hiện tại
+  ĐẠT   Mất mạng: toàn bộ khối (tổng + các kênh) giống lúc có mạng
+  ĐẠT   Mất mạng: vẫn đổi tháng xem được (tháng trước 570.000 đ)
+  ĐẠT   Mất mạng: sửa hoa hồng không được (chỉ đọc) - dữ liệu thật và tổng không đổi
+  ĐẠT   Có mạng lại: thanh ẩn, tổng tải lại từ máy chủ giả (dữ liệu giả được nạp lại sau khi tải trang => 1.750.000 đ)
+5) Chưa chạy SQL: không có khối hoa hồng, không vỡ
+  ĐẠT   Trang Video báo cần SQL, khối hoa hồng trống, không lỗi JS
+6) Điện thoại 390 và 320
+  ĐẠT   [390] Không cuộn ngang, khối hoa hồng nằm trong màn
+  ĐẠT   [390] Nút ‹ › đủ lớn để chạm (>=38px)
+  ĐẠT   [390] Chạm ‹ đổi tháng được
+  ĐẠT   [390] Không có lỗi JS: []
+  ĐẠT   [320] Không cuộn ngang, khối hoa hồng nằm trong màn
+  ĐẠT   [320] Nút ‹ › đủ lớn để chạm (>=38px)
+  ĐẠT   [320] Chạm ‹ đổi tháng được
+  ĐẠT   [320] Không có lỗi JS: []
+7) Múi giờ của máy KHÁC Việt Nam vẫn ra cùng kết quả (tính theo Asia/Ho_Chi_Minh)
+  ĐẠT   [máy ở America/Los_Angeles] tháng + tổng + kênh giống hệt (ranh giới 00:30 ngày 1 / 23:59 cuối tháng đúng giờ VN)
+  ĐẠT   [máy ở UTC] tháng + tổng + kênh giống hệt (ranh giới 00:30 ngày 1 / 23:59 cuối tháng đúng giờ VN)
+  ĐẠT   [máy ở Pacific/Auckland] tháng + tổng + kênh giống hệt (ranh giới 00:30 ngày 1 / 23:59 cuối tháng đúng giờ VN)
+KẾT QUẢ: 39/39 ĐẠT
+TẤT CẢ ĐẠT

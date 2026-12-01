@@ -1,0 +1,4 @@
+{ "imports": {
+  "https://esm.sh/@supabase/supabase-js@2": "./supabase_gia.ts",
+  "npm:web-push@3.6.7": "./webpush_gia.ts"
+} }

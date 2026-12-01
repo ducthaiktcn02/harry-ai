@@ -20,6 +20,13 @@ YT2 = [dict(id='y%d' % i, tieu_de=t, ghi_chu='Ghi chú dài dài dài dài dài 
                                          ('Mua micro', 'dang_lam', 'vua', []), ('Học CapCut', 'xong', 'thap', ['hoc'])], 1)]
 RAC = [dict(id='r1', tieu_de='Ý tưởng đã xoá có tiêu đề rất rất dài để thử cắt chữ ở thùng rác', ghi_chu=None, trang_thai='chua_lam', uu_tien='vua', nhan=[], han=None, thu_tu=9, tao_luc=ago(5), sua_luc=ago(5), xoa_luc=ago(1), nguon=None, link=None)]
 
+def vd(i, ten, tt, kenh, dang=None, hh=None, xoa=None, sua=1):
+    return dict(id='v%d' % i, ten_sp=ten, link_sp='https://shopee.vn/product/%d' % i, trang_thai=tt, kenh=kenh, dang_luc=dang, hoa_hong=hh, ghi_chu='Ghi chú video dài dài dài dài dài dài dài dài', nhac_phut=15 if dang else None, tao_luc=ago(sua), sua_luc=ago(sua), xoa_luc=xoa)
+VID = [vd(1, 'Kem chống nắng Anessa tên sản phẩm dài dài dài dài dài dài', 'len_lich', 'TikTok', dang=at(19, 30, 1)),
+       vd(2, 'Son kem lì', 'da_dung', 'Facebook'), vd(3, 'Băng vệ sinh quần', 'da_dang', 'TikTok', dang=at(9), hh=1250000), vd(4, 'Serum', 'y_tuong', 'Instagram'),
+       vd(5, 'Máy đánh trứng', 'da_dang', 'Shopee Video', dang=at(10, 0, -1), hh=2400000), vd(6, 'Nồi chiên', 'da_quay', 'Facebook', dang=at(8)),
+       vd(7, 'Video đã xoá tên rất rất dài để thử cắt chữ ở thùng rác', 'da_dang', 'TikTok', hh=50000, xoa=ago(1))]
+
 AUDIT = r"""() => {
  const W = innerWidth, H = innerHeight, out = {sw: document.documentElement.scrollWidth, over: [], small: [], font: [], clipped: [], overlap: []};
  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !e.closest('[hidden]'); };
@@ -28,7 +35,7 @@ AUDIT = r"""() => {
  const root = ov || document.body;
  document.querySelectorAll('body *').forEach((e) => {
    if (!vis(e)) return; const r = e.getBoundingClientRect();
-   if (r.right > W + 1) out.over.push(nm(e) + ' right=' + Math.round(r.right));
+   if (r.right > W + 1 && !e.closest('.board5')) out.over.push(nm(e) + ' right=' + Math.round(r.right));
  });
  root.querySelectorAll('button,a,select,input,textarea').forEach((e) => {
    if (!vis(e)) return; if (e.type == 'hidden') return;
@@ -90,10 +97,22 @@ def run():
         nav('tin'); pg.wait_for_selector('#btView .bt-item'); A('ban-tin', '07-ban-tin')
         pg.evaluate("document.querySelector('main').scrollTo(0,99999)"); pg.wait_for_timeout(200); S('07b-ban-tin-cuoi')
         pg.evaluate("document.querySelector('main').scrollTo(0,0)")
+        pg.evaluate("(v)=>{window.__DB.video_aff=v;localStorage.setItem('__fdb',JSON.stringify(window.__DB));}", VID)
+        pg.evaluate("localStorage.setItem('v-kieu','ds')"); pg.reload(); pg.wait_for_selector("#app:not([hidden])"); pg.wait_for_timeout(500)
+        nav('video'); pg.wait_for_selector('#vTong .sum'); A('video-ds-hoa-hong', '14-video-danh-sach')
+        pg.click('#vTruoc'); pg.wait_for_timeout(200); A('video-hoa-hong-thang-truoc', '14b-video-hoa-hong-thang-truoc'); pg.click('#vSau'); pg.wait_for_timeout(200)
+        pg.click('#vBang'); pg.wait_for_timeout(300); A('video-bang', '15-video-bang')
+        pg.evaluate("document.querySelector('#vView .board5').scrollTo(9999,0)"); pg.wait_for_timeout(200); S('15b-video-bang-cuoi')
+        pg.click('#vDs'); pg.wait_for_timeout(200)
+        pg.click('#bVMoi'); pg.wait_for_timeout(300); A('form-video', '16-form-video')
+        pg.evaluate("document.querySelector('#dlg').scrollTop=9999"); pg.wait_for_timeout(100); S('16b-form-video-cuoi')
+        pg.select_option('#vTT', 'da_dang'); pg.wait_for_timeout(200); A('form-video-nhac-hoa-hong', '16c-form-video-nhac-hoa-hong')
+        pg.click('#vHuy'); pg.wait_for_timeout(200)
+        pg.click('#vView tr.dong >> nth=0'); pg.wait_for_timeout(300); A('form-sua-video', '17-form-sua-video'); pg.click('#vHuy'); pg.wait_for_timeout(200)
         nav('cai'); A('cai-dat', '08-cai-dat')
         pg.evaluate("document.querySelector('main').scrollTo(0,99999)"); pg.wait_for_timeout(200); A('cai-dat-cuoi', '08b-cai-dat-cuoi')
         pg.evaluate("document.querySelector('main').scrollTo(0,0)")
-        pg.click('#btnRac'); pg.wait_for_timeout(400); A('thung-rac', '09-thung-rac')
+        pg.click('#btnRac'); pg.wait_for_timeout(400); A('thung-rac-co-video', '09-thung-rac')
         nav('lich'); pg.click('#fabTl'); pg.wait_for_timeout(300); A('tro-ly', '10-tro-ly')
         pg.evaluate("window.fetch=async()=>new Response(JSON.stringify({loai:'su_kien',tieu_de:'Họp khách',ngay:'%s',ca_ngay:false,gio_bat_dau:'15:00',gio_ket_thuc:'16:00',nhac_phut:15,ghi_chu:''}),{status:200})" % now.strftime('%Y-%m-%d'))
         pg.click('.tl-goi button >> nth=0'); pg.wait_for_timeout(500); A('tro-ly-xem-truoc', '11-tro-ly-xem-truoc')
@@ -102,6 +121,7 @@ def run():
         pg.evaluate("localStorage.setItem('__off','1')")
         pg.evaluate("window.dispatchEvent(new Event('offline'))"); pg.wait_for_timeout(300); A('mat-mang-lich', '12-mat-mang-lich')
         nav('y'); A('mat-mang-y', '13-mat-mang-y')
+        nav('video'); pg.wait_for_timeout(300); A('mat-mang-video-hoa-hong', '18-mat-mang-video')
         errs = [x for x in errs if 'ServiceWorker' not in x]; say('Lỗi JS: %s' % errs)
         ctx.close(); b.close()
 run()

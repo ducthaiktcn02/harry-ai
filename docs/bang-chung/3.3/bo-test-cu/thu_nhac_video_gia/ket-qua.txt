@@ -1,0 +1,31 @@
+[ĐẠT] Chưa tới giờ nhắc (19:44, nhắc 15 phút, đăng 20:00): không gửi
+[ĐẠT] 19:45 (trước giờ đăng 15 phút): gửi 1 tin Telegram
+[ĐẠT] Nội dung có tên sản phẩm, kênh, "Còn 15 phút", giờ 20:00, link, ghi chú
+[ĐẠT] Ghi khoá chống trùng: id video + giờ đăng
+[ĐẠT] Phút kế tiếp (cron chạy lại): KHÔNG gửi trùng
+[ĐẠT] 5 phút sau vẫn trong cửa sổ bù: vẫn KHÔNG gửi trùng
+[ĐẠT] Đúng giờ đăng: không nhắc lại lần 2
+[ĐẠT] Lần chạy bị lỡ 5 phút: vẫn bù 1 tin
+[ĐẠT] Trễ 25 phút (quá cửa sổ 10 phút): không bù
+[ĐẠT] Nhắc "đúng giờ" (0): gửi lúc 20:00, nội dung "bây giờ"
+[ĐẠT] Nhắc trước 1 giờ: gửi lúc 19:00, nội dung "Còn 1 giờ"
+[ĐẠT] Không đặt nhắc (nhac_phut rỗng): không gửi
+[ĐẠT] Không có giờ đăng: không gửi
+[ĐẠT] Video đã đăng rồi: không nhắc nữa
+[ĐẠT] Video trong thùng rác: không nhắc
+[ĐẠT] Trạng thái y_tuong có giờ đăng + nhắc: được nhắc
+[ĐẠT] Trạng thái da_quay có giờ đăng + nhắc: được nhắc
+[ĐẠT] Trạng thái da_dung có giờ đăng + nhắc: được nhắc
+[ĐẠT] Trạng thái len_lich có giờ đăng + nhắc: được nhắc
+[ĐẠT] Đổi sang 21:30: giờ cũ không nhắc nữa
+[ĐẠT] Đổi sang 21:30: nhắc lại đúng 21:15 (lần mới)
+[ĐẠT] Có 2 khoá chống trùng (2 giờ đăng khác nhau)
+[ĐẠT] Sự kiện thường + video cùng giờ: gửi 2 tin riêng
+[ĐẠT] Chạy lại: cả hai đều không trùng
+[ĐẠT] Chưa chạy SQL 3.2 (bảng/cột video lỗi): sự kiện thường VẪN được nhắc, lỗi ghi vào "loi"
+[ĐẠT] Telegram lỗi: không để lại khoá (sẽ thử lại)
+[ĐẠT] Phút sau Telegram ổn lại: nhắc được
+[ĐẠT] Sai CRON_KEY: bị từ chối 403
+
+28/28 ĐẠT
+

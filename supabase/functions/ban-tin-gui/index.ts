@@ -78,13 +78,15 @@ Deno.serve(async (req: Request) => {
     // 2) Dựng bản tin nếu chưa có (hoặc ép tạo lại)
     if (!co || ep) {
       const lay = await layTin();
-      const [sk, yt] = await Promise.all([
+      const [sk, yt, vd] = await Promise.all([
         sb.from('su_kien').select('tieu_de,bat_dau,ket_thuc,ca_ngay,lap,lap_den,lap_ngoai').is('xoa_luc', null),
         sb.from('y_tuong').select('tieu_de,trang_thai,han,sua_luc,xoa_luc').is('xoa_luc', null),
+        // 3.3: video lên lịch hôm nay. Lỗi (vd chưa chạy SQL 3.1) -> chỉ bỏ dòng này, KHÔNG làm hỏng bản tin.
+        Promise.resolve(sb.from('video_aff').select('ten_sp,kenh,trang_thai,dang_luc,xoa_luc').is('xoa_luc', null)).catch((e) => ({ data: null, error: { message: msg(e) } })),
       ]);
       if (sk.error) ghiChu.push('Đọc lịch lỗi: ' + sk.error.message);
       if (yt.error) ghiChu.push('Đọc ý tưởng lỗi: ' + yt.error.message);
-      const dau = dungPhanDau(sk.data || [], yt.data || [], now);
+      const dau = dungPhanDau(sk.data || [], yt.data || [], now, vd && !vd.error ? vd.data : null);
       const uv = chonUngVien(lay.kq.tin || {});
       // đúng 1 lần gọi Gemini (tối đa 2 nếu lỗi tạm thời); lỗi gì cũng không chặn bản tin
       let gem: KetQuaGemini | null = null;

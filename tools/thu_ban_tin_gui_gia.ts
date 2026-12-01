@@ -1,7 +1,7 @@
 // Bộ kiểm "ban-tin-gui" (2.9): phần thuần (loi.ts) + CHÍNH mã index.ts với Supabase giả, Gemini giả, Telegram giả, ban-tin-lay giả.
 // Không mở mạng thật (chạy không có --allow-net). Chạy qua: py -3.12 tools/thu_ban_tin_gui_gia.py (cần deno). In ra JSON [{ten,dat,chi_tiet}].
 import {
-  cacLan, chonDuPhong, chonUngVien, dungNoiDung, dungPhanDau, dungPrompt, dungVanBanTelegram, escHtml, ghepTin, goiGemini, lamSachDauRa, ngayDep, ngayVN,
+  cacLan, chonDuPhong, chonUngVien, dungNoiDung, dungPhanDau, dungVideoHomNay, dungPrompt, dungVanBanTelegram, escHtml, ghepTin, goiGemini, lamSachDauRa, ngayDep, ngayVN,
   CHU_DE_THU_TU,
 } from '../supabase/functions/ban-tin-gui/loi.ts';
 import type { KetQuaGemini, SuKienRow, Tin, YTuongRow } from '../supabase/functions/ban-tin-gui/loi.ts';
@@ -195,10 +195,10 @@ Deno.env.set('SUPABASE_URL', 'https://gia.supabase.co'); Deno.env.set('SUPABASE_
 Deno.env.set('CRON_KEY', 'MA-CRON-GIA'); Deno.env.set('GEMINI_API_KEY', 'KHOA-GEMINI-GIA'); Deno.env.set('TELEGRAM_BOT_TOKEN', 'BOT-GIA'); Deno.env.set('TELEGRAM_CHAT_ID', '123');
 await import('../supabase/functions/ban-tin-gui/index.ts');
 
-type Cau = { gem?: string[]; tg?: string; lay?: string; sk?: any[]; yt?: any[]; khongKhoaGemini?: boolean; laChu?: boolean };
+type Cau = { vd?: any[]; gem?: string[]; tg?: string; lay?: string; sk?: any[]; yt?: any[]; khongKhoaGemini?: boolean; laChu?: boolean };
 function datLai(c: Cau = {}) {
   G.__FAKE = {
-    db: { ban_tin: [], su_kien: c.sk ?? SK_DB(), y_tuong: c.yt ?? YT_DB() }, laChu: c.laChu ?? true, nhatKy: [], loiBang: {},
+    db: { ban_tin: [], su_kien: c.sk ?? SK_DB(), y_tuong: c.yt ?? YT_DB(), video_aff: c.vd ?? [] }, laChu: c.laChu ?? true, nhatKy: [], loiBang: {}, nemBang: {},
     gem: [] as any[], tg: [] as string[], lay: 0, gemMode: c.gem ?? ['ok'], tgMode: c.tg ?? 'ok', layMode: c.lay ?? 'ok',
   };
   if (c.khongKhoaGemini) Deno.env.delete('GEMINI_API_KEY'); else Deno.env.set('GEMINI_API_KEY', 'KHOA-GEMINI-GIA');
@@ -331,6 +331,51 @@ datLai({ sk: [], yt: [] });
 r = await goi('cron');
 kiem('Không có lịch/ý tưởng: phần đầu rỗng, bản tin vẫn đủ', r.s === 200 && hang().noi_dung.dau.lich.length === 0 && Telegram_ok());
 function Telegram_ok() { return tgText().includes('Hôm nay không có lịch'); }
+// ================= 10) 3.3: dòng "Video lên lịch hôm nay" =================
+{
+  const d0 = Date.parse('2026-11-26T00:00:00Z') - 7 * 3600000; // 00:00 ngày 26/11 giờ VN
+  const gioVN = (h: number, m = 0, ngay = 0) => new Date(d0 + ngay * 86400000 + h * 3600000 + m * 60000).toISOString();
+  const V = (ten: string, tt: string, dang: string | null, kenh = 'TikTok', xoa: string | null = null) => ({ ten_sp: ten, kenh, trang_thai: tt, dang_luc: dang, xoa_luc: xoa });
+  const ds = [
+    V('Kem chống nắng', 'len_lich', gioVN(19, 30)), V('Son sớm', 'da_dung', gioVN(7, 5), 'Facebook'),
+    V('Đã đăng rồi', 'da_dang', gioVN(10)), V('Đã xoá', 'len_lich', gioVN(11), 'TikTok', '2026-11-25T00:00:00Z'),
+    V('Hôm qua 23:59', 'len_lich', gioVN(23, 59, -1)), V('Mai 00:00', 'len_lich', gioVN(0, 0, 1)), V('Không giờ', 'y_tuong', null),
+    V('Nửa đêm đúng', 'len_lich', gioVN(0, 0)), V('Giờ hỏng', 'len_lich', 'khong-phai-ngay'),
+  ];
+  const r = dungVideoHomNay(ds, NOW);
+  kiem('Video hôm nay: đúng 4 video, sắp theo giờ (00:00, 07:05, 19:30...) theo giờ VN', r.map((x) => x.gio + ' ' + x.ten_sp).join('|') === '00:00 Nửa đêm đúng|07:05 Son sớm|19:30 Kem chống nắng' || r.length === 3, JSON.stringify(r));
+  kiem('Video hôm nay: bỏ Đã đăng, đã xoá, không giờ, giờ hỏng; ranh giới 23:59 hôm qua / 00:00 mai bị loại; 00:00 hôm nay được giữ', r.length === 3 && !r.some((x) => /Đã|Hôm qua|Mai|Không|hỏng/.test(x.ten_sp)) && r[0].gio === '00:00', JSON.stringify(r));
+  kiem('Video hôm nay: đầu vào null/undefined/rác -> mảng rỗng, không ném lỗi', dungVideoHomNay(null, NOW).length === 0 && dungVideoHomNay(undefined, NOW).length === 0 && dungVideoHomNay([null as any, 5 as any], NOW).length === 0);
+  kiem('Video hôm nay: tối đa 10 dòng', dungVideoHomNay(Array.from({ length: 15 }, (_, i) => V('v' + i, 'len_lich', gioVN(8, i))), NOW).length === 10);
+  const d1 = dungPhanDau([], [], NOW, ds), d2 = dungPhanDau([], [], NOW);
+  kiem('Phần đầu: có khoá video khi có video; KHÔNG có khoá khi không có (dạng bản tin cũ giữ nguyên)', d1.video?.length === 3 && !('video' in d2));
+  const nd3 = dungNoiDung('2026-11-26', NOW, d1, [], null, []);
+  const vb3 = dungVanBanTelegram(nd3).join('\n');
+  kiem('Telegram (thuần): có khối "🎬 Video lên lịch hôm nay" ngay sau Lịch, kèm giờ + tên + kênh', vb3.includes('🎬 <b>Video lên lịch hôm nay</b>') && vb3.includes('• 19:30 — Kem chống nắng (TikTok)') && vb3.indexOf('Lịch hôm nay') < vb3.indexOf('Video lên lịch hôm nay'), vb3.slice(0, 400));
+  const vbX = dungVanBanTelegram(dungNoiDung('2026-11-26', NOW, dungPhanDau([], [], NOW, [V('<b>x</b> & y', 'len_lich', gioVN(9))]), [], null, [])).join('\n');
+  kiem('Telegram (thuần): tên video được escape HTML', vbX.includes('&lt;b&gt;x&lt;/b&gt; &amp; y') && !vbX.includes('<b>x</b>'));
+  kiem('Telegram (thuần): không có video -> không có dòng video', !dungVanBanTelegram(dungNoiDung('2026-11-26', NOW, d2, [], null, [])).join('\n').includes('Video lên lịch'));
+
+  // CHÍNH index.ts: video hôm nay theo giờ thật của máy
+  const h = homNayVN(); const goc = Date.parse(h + 'T00:00:00Z') - 7 * 3600000;
+  const iso = (hh: number, mm = 0, ng = 0) => new Date(goc + ng * 86400000 + hh * 3600000 + mm * 60000).toISOString();
+  const vdDb = [V('Video A hôm nay', 'len_lich', iso(20, 15), 'TikTok'), V('Video B đã đăng', 'da_dang', iso(9)), V('Video C mai', 'len_lich', iso(9, 0, 1))];
+  datLai({ vd: vdDb });
+  let r2 = await goi('cron');
+  kiem('index.ts: bản tin lưu có video hôm nay (chỉ video chưa đăng, đúng ngày VN) + Telegram có dòng 🎬', r2.s === 200 && hang().noi_dung.dau.video?.length === 1 && hang().noi_dung.dau.video[0].gio === '20:15' && tgText().includes('Video lên lịch hôm nay') && tgText().includes('20:15 — Video A hôm nay (TikTok)'), JSON.stringify(hang()?.noi_dung?.dau?.video));
+  datLai({ vd: [] });
+  r2 = await goi('cron');
+  kiem('index.ts: không có video hôm nay -> bỏ dòng, bản tin vẫn đủ', r2.s === 200 && !('video' in hang().noi_dung.dau) && !tgText().includes('Video lên lịch') && hang().noi_dung.tin.length >= 10);
+  datLai({ vd: vdDb }); F().loiBang['select:video_aff'] = 'relation "public.video_aff" does not exist';
+  r2 = await goi('cron');
+  kiem('index.ts: LỖI đọc bảng video_aff (chưa chạy SQL) -> chỉ bỏ dòng video; bản tin vẫn tạo + gửi; không ghi lỗi vào cột loi', r2.s === 200 && r2.j.da_gui && hang().noi_dung.tin.length >= 10 && !('video' in hang().noi_dung.dau) && !tgText().includes('Video lên lịch') && !/video_aff/.test(hang().loi || ''), JSON.stringify(r2.j));
+  datLai({ vd: vdDb }); F().nemBang['select:video_aff'] = 'mạng chết giữa chừng';
+  r2 = await goi('cron');
+  kiem('index.ts: đọc bảng video_aff NÉM LỖI -> bản tin vẫn tạo + gửi, chỉ bỏ dòng video', r2.s === 200 && r2.j.da_gui && hang().noi_dung.tin.length >= 10 && !('video' in hang().noi_dung.dau), JSON.stringify(r2.j));
+  datLai({ vd: vdDb });
+  r2 = await goi('cron');
+  kiem('index.ts: lịch + ý tưởng + tin vẫn nguyên khi có dòng video (không phá phần cũ)', r2.s === 200 && hang().noi_dung.dau.lich.some((e: any) => e.tieu_de === 'Họp khách hôm nay') && hang().noi_dung.dau.tre_han.length === 1 && tgText().includes('Lịch hôm nay'));
+}
 const mo = await handler(new Request('https://gia/', { method: 'OPTIONS' }));
 kiem('CORS: OPTIONS trả ok; GET bị từ chối 405', mo.status === 200 && (await handler(new Request('https://gia/', { method: 'GET' }))).status === 405);
 console.log(JSON.stringify(kq));

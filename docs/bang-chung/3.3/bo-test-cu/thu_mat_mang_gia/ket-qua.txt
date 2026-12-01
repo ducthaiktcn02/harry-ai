@@ -1,0 +1,28 @@
+a) Online: có dữ liệu, thanh báo ẩn
+  ĐẠT   Thanh #bao-mm ẩn khi có mạng
+  ĐẠT   Thấy 2 sự kiện trên lưới
+  ĐẠT   Đã lưu bản vào máy (mm-sukien, mm-ytuong, mm-loai, mm-chu)
+  ĐẠT   Thấy 2 ý tưởng
+b) Mất mạng rồi tải lại: vẫn xem được bản đã lưu
+  ĐẠT   Truy vấn giả thật sự bị lỗi 'Failed to fetch'
+  ĐẠT   Thanh #bao-mm HIỆN
+  ĐẠT   Chữ trên thanh có 'mất mạng'
+  ĐẠT   Vẫn thấy 2 sự kiện đã lưu
+  ĐẠT   Vẫn thấy 2 ý tưởng đã lưu
+c) Bấm lưu sự kiện khi mất mạng
+  ĐẠT   Toast báo mất mạng: 'Đang mất mạng — chưa lưu được. Chỉ xem được dữ liệu đã tải.'
+  ĐẠT   Không vỡ: vẫn còn 2 sự kiện cũ, không có sự kiện mới
+  ĐẠT   Hộp thoại vẫn mở (không mất chữ đã gõ)
+  ĐẠT   Nút Lưu bấm lại được sau lỗi mạng
+  ĐẠT   Lưu ý tưởng khi mất mạng cũng chỉ báo toast
+d) Có mạng lại: thanh ẩn, dữ liệu tải lại
+  ĐẠT   Thanh #bao-mm ẩn lại
+  ĐẠT   Dữ liệu mới tải về (3 sự kiện)
+  ĐẠT   Có mạng: lưu sự kiện thành công
+e) Sự kiện offline/online khi đang mở app
+  ĐẠT   Sự kiện 'offline' làm thanh hiện
+  ĐẠT   Sự kiện 'online' làm thanh ẩn
+f) Người khác (mm-chu không trùng) không được vào khi mất mạng
+  ĐẠT   Không vào được app (#app vẫn ẩn)
+  ĐẠT   Không có lỗi JS: []
+TẤT CẢ ĐẠT

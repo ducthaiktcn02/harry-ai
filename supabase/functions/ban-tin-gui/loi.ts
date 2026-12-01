@@ -36,7 +36,8 @@ export type MucAI = { id: number; tieu_de_vi: string; tom_tat: string };
 export type Lich = { gio: string | null; gio_ket: string | null; ca_ngay: boolean; tieu_de: string };
 export type TreHan = { tieu_de: string; han: string };
 export type DeLau = { tieu_de: string; so_ngay: number };
-export type PhanDau = { lich: Lich[]; tre_han: TreHan[]; de_lau: DeLau[] };
+export type VideoHomNay = { gio: string; ten_sp: string; kenh: string };
+export type PhanDau = { lich: Lich[]; tre_han: TreHan[]; de_lau: DeLau[]; video?: VideoHomNay[] };
 export type NoiDung = {
   phien_ban: 1; ngay: string; tao_luc: string;
   dau: PhanDau; tin: Muc[]; loi_nguon: string[];
@@ -263,7 +264,24 @@ export function cacLan(r: SuKienRow, from: number, to: number): number[] {
   return out;
 }
 
-export function dungPhanDau(sk: SuKienRow[], yt: YTuongRow[], bay_gio: number): PhanDau {
+export type VideoRow = { ten_sp: string; kenh: string; trang_thai: string; dang_luc: string | null; xoa_luc?: string | null };
+
+// Video có giờ đăng trong ngày hôm nay (giờ VN) mà chưa "Đã đăng" (3.3). Dòng hỏng/thiếu giờ thì bỏ qua.
+export function dungVideoHomNay(vd: VideoRow[] | null | undefined, bay_gio: number): VideoHomNay[] {
+  if (!Array.isArray(vd)) return [];
+  const tu = Date.parse(ngayVN(bay_gio) + 'T00:00:00Z') - VN, den = tu + 86400000;
+  const out: (VideoHomNay & { _t: number })[] = [];
+  for (const v of vd) {
+    if (!v || v.xoa_luc || v.trang_thai === 'da_dang' || !v.dang_luc) continue;
+    const t = new Date(v.dang_luc).getTime();
+    if (Number.isNaN(t) || t < tu || t >= den) continue;
+    out.push({ _t: t, gio: hhmm(t), ten_sp: String(v.ten_sp || '').slice(0, 120), kenh: String(v.kenh || '').slice(0, 30) });
+  }
+  out.sort((a, b) => a._t - b._t);
+  return out.slice(0, 10).map(({ _t, ...x }) => x);
+}
+
+export function dungPhanDau(sk: SuKienRow[], yt: YTuongRow[], bay_gio: number, vd?: VideoRow[] | null): PhanDau {
   const homNay = ngayVN(bay_gio);
   const tu = Date.parse(homNay + 'T00:00:00Z') - VN, den = tu + 86400000; // [00:00, 24:00) giờ VN
   // lịch hôm nay: mọi lần xảy ra có phần nằm trong ngày
@@ -290,7 +308,10 @@ export function dungPhanDau(sk: SuKienRow[], yt: YTuongRow[], bay_gio: number): 
     .sort((a, b) => new Date(a.sua_luc).getTime() - new Date(b.sua_luc).getTime())
     .slice(0, 3)
     .map((y) => ({ tieu_de: String(y.tieu_de).slice(0, 120), so_ngay: Math.floor((bay_gio - new Date(y.sua_luc).getTime()) / 86400000) }));
-  return { lich: lich.slice(0, 20).map(({ _t, ...x }) => x), tre_han: treHan.slice(0, 10), de_lau: deLau };
+  const video = dungVideoHomNay(vd, bay_gio);
+  const dau: PhanDau = { lich: lich.slice(0, 20).map(({ _t, ...x }) => x), tre_han: treHan.slice(0, 10), de_lau: deLau };
+  if (video.length) dau.video = video; // không có video thì không thêm khoá (bản tin cũ giữ nguyên dạng)
+  return dau;
 }
 
 export function dungNoiDung(ngay: string, bay_gio: number, dau: PhanDau, uv: UngVien[], gem: KetQuaGemini | null, loiNguon: string[]): NoiDung {
@@ -323,6 +344,7 @@ export function dungVanBanTelegram(nd: NoiDung): string[] {
   const d = nd.dau;
   const lich = d.lich.length ? d.lich.map((e) => `• ${e.ca_ngay ? 'Cả ngày' : e.gio + (e.gio_ket ? '–' + e.gio_ket : '')} — ${escHtml(e.tieu_de)}`).join('\n') : 'Hôm nay không có lịch';
   khoi.push(`📅 <b>Lịch hôm nay</b>\n${lich}`);
+  if (Array.isArray(d.video) && d.video.length) khoi.push(`🎬 <b>Video lên lịch hôm nay</b>\n${d.video.map((x) => `• ${escHtml(x.gio)} — ${escHtml(x.ten_sp)}${x.kenh ? ' (' + escHtml(x.kenh) + ')' : ''}`).join('\n')}`);
   if (d.tre_han.length) khoi.push(`⏰ <b>Việc trễ hạn</b>\n${d.tre_han.map((x) => `• ${escHtml(x.tieu_de)} (hạn ${x.han.split('-').reverse().slice(0, 2).join('/')})`).join('\n')}`);
   if (d.de_lau.length) khoi.push(`💡 <b>Ý tưởng để lâu</b>\n${d.de_lau.map((x) => `• ${escHtml(x.tieu_de)} — ${x.so_ngay} ngày chưa đụng tới`).join('\n')}`);
   const ten = [...CHU_DE_THU_TU, ...new Set(nd.tin.map((m) => m.chu_de).filter((c) => !CHU_DE_THU_TU.includes(c)))];

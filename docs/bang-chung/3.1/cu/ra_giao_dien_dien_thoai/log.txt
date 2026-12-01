@@ -1,0 +1,17 @@
+lich-day                   OK
+lich-week                  OK
+lich-month                 OK
+form-su-kien               OK
+form-sua-su-kien           OK
+y-tuong-bang               OK
+y-tuong-ds                 OK
+form-y-tuong               OK
+ban-tin                    OK
+cai-dat                    OK
+cai-dat-cuoi               OK
+thung-rac                  OK
+tro-ly                     OK
+tro-ly-xem-truoc           OK
+mat-mang-lich              OK
+mat-mang-y                 OK
+Lỗi JS: []

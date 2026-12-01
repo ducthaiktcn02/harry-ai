@@ -148,6 +148,21 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
 .bang-ds th{text-align:left;font-size:12px;color:#5f6368;font-weight:500;padding:8px;border-bottom:1px solid #dadce0}
 .bang-ds td{padding:10px 8px;border-bottom:1px solid #f1f3f4;vertical-align:top}
 .bang-ds tr.dong{cursor:pointer}.bang-ds tr.dong:hover{background:#f8f9fa}
+#p-video .pad{max-width:1100px}
+.tag-v{background:#e6f4ea;color:#137333}
+.lk-sp{display:inline-block;padding:11px 0;color:#1a73e8}
+.sum{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:stretch}
+.sum .s1{background:#f8f9fa;border:1px solid #e8eaed;border-radius:8px;padding:8px 14px;min-width:0}
+.sum .s1 b{display:block;font-size:18px;color:#137333;font-weight:500;overflow-wrap:anywhere}
+.sum .thang-chon{display:flex;align-items:center;gap:6px;width:100%}
+.sum .thang-chon button{border:1px solid #dadce0;background:#fff;border-radius:8px;min-width:40px;height:40px;font-size:18px}
+.sum .thang-chon span{font-weight:500;min-width:96px;text-align:center}
+.nhac-hh{background:#fef7e0;color:#7a4a00;border-radius:6px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+.board5{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.board5 .lane{min-width:0}
+.board5 .card{touch-action:pan-x pan-y}
+.card .tags{margin-top:2px}
+.ev.vid{border-left:4px solid rgba(255,255,255,.75)}
 /* Bản tin */
 #p-tin .pad{max-width:760px}
 .bt-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
@@ -171,16 +186,19 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
  #duoi{display:flex;flex-shrink:0;border-top:1px solid #dadce0;background:#fff;padding-bottom:env(safe-area-inset-bottom)}
  #duoi a{flex:1;text-align:center;padding:7px 0;font-size:11px;color:#5f6368;cursor:pointer}
  #duoi a div{font-size:20px;line-height:24px}
+ #duoi a{font-size:10.5px;min-width:0}
  #duoi a.on{color:#1967d2;font-weight:500}
  .board{gap:6px}.lane{padding:6px;min-height:240px}
  .lane h3{font-size:12px;margin:2px 2px 8px}
  .card{padding:7px 8px}.card .t{font-size:13px}.card .n{font-size:11px}
  .tag,.old{font-size:10px}
+ .board5{grid-template-columns:repeat(5,138px);gap:6px}
  .hide-m{display:none}
  #lich.m{overflow:hidden}
  #lich.m .thang{grid-auto-rows:minmax(0,1fr);min-height:0}
- #p-y .pad,#p-tin .pad{padding:12px 10px}
+ #p-y .pad,#p-tin .pad,#p-video .pad{padding:12px 10px}
  #p-tin .pad{padding-bottom:90px}
+ #p-video .pad{padding-bottom:90px}
  .y-bar h2,.bt-bar h2{width:100%;font-size:19px}
  .brand{display:none}
  header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:0}
@@ -252,6 +270,7 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
       <nav class="nav">
         <a data-p="lich" class="on">📅 Lịch</a>
         <a data-p="y">💡 Kho ý tưởng</a>
+        <a data-p="video">🎬 Video</a>
         <a data-p="tin">📰 Bản tin</a>
         <a data-p="rac">🗑 Thùng rác</a>
         <a data-p="cai">⚙ Cài đặt</a>
@@ -272,6 +291,18 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
         </div>
         <div id="yView"></div>
       </div></section>
+      <section class="page" id="p-video"><div class="pad">
+        <div class="y-bar">
+          <h2>Video affiliate</h2>
+          <div class="seg"><button class="on" id="vBang">Bảng</button><button id="vDs">Danh sách</button></div>
+          <select id="vfTT"><option value="">Mọi trạng thái</option></select>
+          <select id="vfKenh"><option value="">Mọi kênh</option></select>
+          <div class="spacer"></div>
+          <button class="btn-xanh" id="bVMoi">+ Video</button>
+        </div>
+        <div id="vTong"></div>
+        <div id="vView"></div>
+      </div></section>
       <section class="page" id="p-tin"><div class="pad">
         <div class="bt-bar">
           <h2>Bản tin sáng</h2>
@@ -283,7 +314,7 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
       </div></section>
       <section class="page" id="p-rac"><div class="pad">
         <h2>Thùng rác</h2>
-        <div class="muted" style="margin-bottom:8px">Sự kiện và ý tưởng đã xoá được giữ 30 ngày, sau đó tự xoá hẳn.</div>
+        <div class="muted" style="margin-bottom:8px">Sự kiện, ý tưởng và video đã xoá được giữ 30 ngày, sau đó tự xoá hẳn.</div>
         <div id="dsRac"></div>
       </div></section>
       <section class="page" id="p-cai"><div class="pad">
@@ -304,7 +335,7 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
       </div></section>
     </main>
   </div>
-  <nav id="duoi"><a data-p="lich" class="on"><div>📅</div>Lịch</a><a data-p="y"><div>💡</div>Ý tưởng</a><a data-p="tin"><div>📰</div>Bản tin</a><a data-p="cai"><div>⚙</div>Cài đặt</a></nav>
+  <nav id="duoi"><a data-p="lich" class="on"><div>📅</div>Lịch</a><a data-p="y"><div>💡</div>Ý tưởng</a><a data-p="video"><div>🎬</div>Video</a><a data-p="tin"><div>📰</div>Bản tin</a><a data-p="cai"><div>⚙</div>Cài đặt</a></nav>
   <button class="fab" id="fab" aria-label="Tạo mới">+</button>
   <button class="fab-tl" id="fabTl" aria-label="Trợ lý" title="Trợ lý">✨</button>
 </div>
@@ -336,7 +367,7 @@ const parseLocal = (dateStr, timeStr) => new Date(dateStr + 'T' + (timeStr || '0
 /* ---------- Trạng thái ---------- */
 let view = localStorage.getItem('kieu') || (innerWidth < 760 ? 'day' : 'week');
 let cur = new Date();
-let EV = [], RAW = [], CATS = [], YT = [];
+let EV = [], RAW = [], CATS = [], YT = [], VD = [], videoLoi = '';
 let user = null;
 const cat = (id) => CATS.find((c) => c.id === id) || CATS[0] || { ten: '?', mau: '#1a73e8' };
 
@@ -400,35 +431,39 @@ sb.auth.onAuthStateChange((ev) => { if (ev !== 'TOKEN_REFRESHED') setTimeout(cap
 let daDangKy = false;
 async function batDau() {
   if (!matMang) await donRac().catch(() => {});
-  await Promise.all([taiLoai(), taiSuKien(), taiYTuong()]);
-  veTatCa(); veY();
+  await Promise.all([taiLoai(), taiSuKien(), taiYTuong(), taiVideo()]);
+  veTatCa(); veY(); veVideo();
   window.addEventListener('offline', () => datMatMang(true));
-  window.addEventListener('online', async () => { await Promise.all([taiLoai(), taiSuKien(), taiYTuong()]); veTatCa(); veY(); });
+  window.addEventListener('online', async () => { await Promise.all([taiLoai(), taiSuKien(), taiYTuong(), taiVideo()]); veTatCa(); veY(); veVideo(); });
   if (!daDangKy) {
     daDangKy = true;
     sb.channel('lich-dong-bo')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'su_kien' }, async () => { await taiSuKien(); veLich(); if ($('p-rac').classList.contains('on')) veRac(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'loai_viec' }, async () => { await taiLoai(); veTatCa(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'y_tuong' }, async () => { await taiYTuong(); veY(); if ($('p-rac').classList.contains('on')) veRac(); if ($('p-tin').classList.contains('on')) veTin(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'video_aff' }, async () => { await taiVideo(); veVideo(); if ($('p-rac').classList.contains('on')) veRac(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ban_tin' }, async () => { if ($('p-tin').classList.contains('on')) { await taiBanTin(); veTin(); } })
       .subscribe();
-    document.addEventListener('visibilitychange', async () => { if (!document.hidden && user) { await Promise.all([taiSuKien(), taiYTuong()]); veLich(); veY(); } });
+    document.addEventListener('visibilitychange', async () => { if (!document.hidden && user) { await Promise.all([taiSuKien(), taiYTuong(), taiVideo()]); veLich(); veY(); veVideo(); } });
   }
 }
 /* Tải có dự phòng: được thì lưu vào máy; mất mạng thì dùng bản đã lưu */
-async function taiCoMay(khoa, truyVan, dat, loiMoTa) {
+async function taiCoMay(khoa, truyVan, dat, loiMoTa, khiLoi) {
   let r;
   try { r = await truyVan(); } catch (e) { r = { error: e }; }
   if (r.error) {
     const c = docMay(khoa);
     if (loiMang(r.error.message || r.error) && c) { dat(c); datMatMang(true); return; }
+    if (khiLoi) return khiLoi(r.error.message);
     return toast(loiMoTa + r.error.message);
   }
+  if (khiLoi) khiLoi('');
   dat(r.data); luuMay(khoa, r.data);
   if (matMang && navigator.onLine) datMatMang(false);
 }
 const taiLoai = () => taiCoMay('loai', () => sb.from('loai_viec').select('*').order('thu_tu'), (d) => { CATS = d; }, 'Lỗi tải loại việc: ');
 const taiYTuong = () => taiCoMay('ytuong', () => sb.from('y_tuong').select('*').is('xoa_luc', null).order('thu_tu'), (d) => { YT = d; }, 'Lỗi tải ý tưởng: ');
+const taiVideo = () => taiCoMay('video', () => sb.from('video_aff').select('*').is('xoa_luc', null).order('sua_luc', { ascending: false }), (d) => { VD = d; }, '', (m) => { videoLoi = m; });
 const taiSuKien = () => taiCoMay('sukien', () => sb.from('su_kien').select('*').is('xoa_luc', null).order('bat_dau'), (d) => { RAW = d; }, 'Lỗi tải lịch: ');
 const LAP_TEN = { none: 'Không lặp', day: 'Hằng ngày', week: 'Hằng tuần', month: 'Hằng tháng' };
 /* Bung sự kiện lặp thành từng lần trong khoảng [from, to) */
@@ -456,6 +491,16 @@ function bung(from, to) {
   return out;
 }
 
+/* Video có giờ đăng hiện trong Lịch (3.2): ghép lúc hiển thị, KHÔNG tạo bản sao trong su_kien. Dài 30 phút trên lưới. */
+const VID_PHUT = 30;
+function bungVideo(from, to) {
+  return VD.filter((v) => v.dang_luc).map((v) => {
+    const s = new Date(v.dang_luc), e = new Date(s.getTime() + VID_PHUT * 60000);
+    return { id: 'vid:' + v.id, key: 'vid:' + v.id, tieu_de: '🎬 ' + v.ten_sp, ghi_chu: v.ghi_chu, s, e, occ: s, ca_ngay: false, loai: 'vd', lap: 'none', video: v, base: { lap: 'none' } };
+  }).filter((x) => x.s < to && x.e > from);
+}
+const moMuc = (ev) => (ev.video ? moVideo(ev.video) : moHopThoai(ev));
+
 /* ---------- Vẽ lịch ---------- */
 function veTatCa() { veLoai(); veLich(); veCai(); }
 function veLoai() {
@@ -472,7 +517,8 @@ function veLich() {
   $('chonKieu').value = view;
   {
     const a = view === 'month' ? monday(new Date(cur.getFullYear(), cur.getMonth(), 1)) : view === 'day' ? sod(cur) : monday(cur);
-    EV = bung(a, addDays(a, view === 'month' ? 42 : view === 'day' ? 1 : 7));
+    const b = addDays(a, view === 'month' ? 42 : view === 'day' ? 1 : 7);
+    EV = [...bung(a, b), ...bungVideo(a, b)];
   }
   if (view === 'month') return veThang();
   const days = view === 'day' ? [sod(cur)] : Array.from({ length: 7 }, (_, i) => addDays(monday(cur), i));
@@ -505,7 +551,7 @@ function veLich() {
     const phut = Math.floor((y / H) * 2) * 30;
     moHopThoai(null, { ngay: c.dataset.ngay, gio: pad(Math.floor(phut / 60)) + ':' + pad(phut % 60) });
   });
-  el.querySelectorAll('[data-id]').forEach((n) => n.onclick = (ev) => { ev.stopPropagation(); if (Date.now() - vuaKeo < 500) return; moHopThoai(EV.find((x) => x.key === n.dataset.id)); });
+  el.querySelectorAll('[data-id]').forEach((n) => n.onclick = (ev) => { ev.stopPropagation(); if (Date.now() - vuaKeo < 500) return; moMuc(EV.find((x) => x.key === n.dataset.id)); });
 }
 
 function khoiSuKien(d) {
@@ -533,7 +579,7 @@ function khoiSuKien(d) {
   if (cluster.length) flush();
   return done.map((it) => {
     const w = 100 / it.n;
-    return `<div class="ev" data-id="${it.e.key}" style="top:${it.top}px;height:${it.hgt}px;left:calc(${it.lane * w}% + 1px);width:calc(${w}% - 4px);background:${esc(cat(it.e.loai).mau)}">${dauLap(it.e)}${esc(it.e.tieu_de)}<small>${hm(it.e.s)} – ${hm(it.e.e)}</small></div>`;
+    return `<div class="ev${it.e.video ? ' vid' : ''}" data-id="${it.e.key}" style="top:${it.top}px;height:${it.hgt}px;left:calc(${it.lane * w}% + 1px);width:calc(${w}% - 4px);background:${esc(cat(it.e.loai).mau)}">${dauLap(it.e)}${esc(it.e.tieu_de)}<small>${hm(it.e.s)} – ${hm(it.e.e)}</small></div>`;
   }).join('');
 }
 
@@ -555,7 +601,7 @@ function veThang() {
   const el = $('lich'); el.className = 'cal-wrap m'; el.style.display = 'flex'; el.innerHTML = h;
   el.querySelectorAll('.o').forEach((o) => o.onclick = (ev) => {
     const n = ev.target.closest('[data-id]');
-    if (n) return moHopThoai(EV.find((x) => x.key === n.dataset.id));
+    if (n) return moMuc(EV.find((x) => x.key === n.dataset.id));
     moHopThoai(null, { ngay: o.dataset.ngay, gio: '09:00' });
   });
 }
@@ -616,12 +662,13 @@ function hienTrang(p) {
   if (p === 'lich') veLich();
   if (p === 'rac') veRac();
   if (p === 'y') veY();
+  if (p === 'video') veVideo();
   $('fab').style.display = p === 'tin' ? 'none' : ''; // nút + không dùng ở trang Bản tin
   if (p === 'tin') moTin();
 }
 document.querySelectorAll('.nav a,#duoi a').forEach((a) => a.onclick = () => hienTrang(a.dataset.p));
 $('btnCai').onclick = () => hienTrang($('p-cai').classList.contains('on') ? 'lich' : 'cai');
-$('btnTao').onclick = $('fab').onclick = () => $('p-y').classList.contains('on') ? moYTuong(null) : moHopThoai(null, { ngay: ymd(cur), gio: pad(Math.min(new Date().getHours() + 1, 23)) + ':00' });
+$('btnTao').onclick = $('fab').onclick = () => $('p-video').classList.contains('on') ? moVideo(null) : $('p-y').classList.contains('on') ? moYTuong(null) : moHopThoai(null, { ngay: ymd(cur), gio: pad(Math.min(new Date().getHours() + 1, 23)) + ':00' });
 
 /* ---------- Hộp thoại sự kiện ---------- */
 function dongHop() { $('ov').classList.remove('on'); }
@@ -797,6 +844,15 @@ function keoTha(el, ev) {
     if (ns.getTime() === ev.s.getTime()) return;
     const f = { bat_dau: ns.toISOString(), ket_thuc: ne.toISOString(), sua_luc: new Date().toISOString() };
     let r;
+    if (ev.video) {
+      // 3.2: kéo video trong lịch = đổi giờ đăng của video (không có bản sao trong su_kien)
+      const fv = { dang_luc: ns.toISOString(), sua_luc: f.sua_luc };
+      Object.assign(ev.video, fv); veLich();
+      r = await sb.from('video_aff').update(fv).eq('id', ev.video.id);
+      if (r.error) toast('Lỗi: ' + r.error.message); else toast('Giờ đăng "' + ev.video.ten_sp + '" → ' + hm(ns) + ' ' + THU[ns.getDay()] + ' ' + ns.getDate() + '/' + (ns.getMonth() + 1));
+      await taiVideo(); veLich(); veVideo();
+      return;
+    }
     if (ev.base.lap !== 'none') {
       const pham = await hoiPham('Di chuyển sự kiện lặp', 'Di chuyển');
       dongHop(); if (!pham) return veLich();
@@ -943,20 +999,219 @@ function keoY(el, y) {
   el.onclick = () => { if (Date.now() - vuaKeo < 500) return; moYTuong(y); };
 }
 
-/* ---------- Thùng rác (sự kiện + ý tưởng) ---------- */
+/* ---------- Video affiliate (3.1) ---------- */
+const VST = { y_tuong: 'Ý tưởng', da_quay: 'Đã quay', da_dung: 'Đã dựng', len_lich: 'Lên lịch', da_dang: 'Đã đăng' };
+const KENH = ['TikTok', 'Facebook', 'Instagram', 'Shopee Video'];
+const tien = (n) => Number(n).toLocaleString('vi-VN') + ' đ';
+const gioDang = (v) => { if (!v.dang_luc) return ''; const d = new Date(v.dang_luc); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + hm(d); };
+/* Hoa hồng theo tháng (3.3): chỉ video "Đã đăng" có hoa hồng; tháng tính theo ngày đăng (không có thì ngày sửa), GIỜ VIỆT NAM. */
+const VN_TZ = 'Asia/Ho_Chi_Minh';
+const thangVN = (iso) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: VN_TZ, year: 'numeric', month: '2-digit' }).formatToParts(new Date(iso)); return p.find((x) => x.type === 'year').value + '-' + p.find((x) => x.type === 'month').value; };
+const doiThang = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+let vThang = thangVN(new Date());
+function tongHoaHong(ds, ym) {
+  const kq = { tong: 0, kenh: {} };
+  ds.forEach((v) => {
+    const hh = Number(v.hoa_hong);
+    if (v.xoa_luc || v.trang_thai !== 'da_dang' || !(hh > 0)) return;
+    const moc = v.dang_luc || v.sua_luc; if (!moc || thangVN(moc) !== ym) return;
+    kq.tong += hh; kq.kenh[v.kenh] = (kq.kenh[v.kenh] || 0) + hh;
+  });
+  return kq;
+}
+function veTong() {
+  const el = $('vTong'); if (videoLoi && !VD.length) { el.innerHTML = ''; return; }
+  const t = tongHoaHong(VD, vThang), [y, m] = vThang.split('-');
+  const kenhs = [...KENH, ...Object.keys(t.kenh).filter((k) => !KENH.includes(k))].filter((k) => t.kenh[k]);
+  el.innerHTML = `<div class="sum"><div class="thang-chon"><button id="vTruoc" aria-label="Tháng trước">‹</button><span id="vThang">Tháng ${Number(m)}/${y}</span><button id="vSau" aria-label="Tháng sau">›</button></div>`
+    + `<div class="s1"><span class="muted">Hoa hồng tháng ${Number(m)}</span><b id="vTongTien">${tien(t.tong)}</b></div>`
+    + kenhs.map((k) => `<div class="s1" data-kenh="${esc(k)}"><span class="muted">${esc(k)}</span><b>${tien(t.kenh[k])}</b></div>`).join('') + '</div>';
+  $('vTruoc').onclick = () => { vThang = doiThang(vThang, -1); veTong(); };
+  $('vSau').onclick = () => { vThang = doiThang(vThang, 1); veTong(); };
+}
+let vKieu = localStorage.getItem('v-kieu') || 'bang';
+function veVideo() {
+  if (!user) return;
+  if ($('p-lich').classList.contains('on')) veLich(); // video đổi => lịch cập nhật theo (3.2)
+  $('vBang').classList.toggle('on', vKieu === 'bang'); $('vDs').classList.toggle('on', vKieu === 'ds');
+  const ft = $('vfTT'), fk = $('vfKenh'); const tv = ft.value, kv = fk.value;
+  ft.innerHTML = '<option value="">Mọi trạng thái</option>' + Object.entries(VST).map(([k, t]) => `<option value="${k}" ${k === tv ? 'selected' : ''}>${t}</option>`).join('');
+  fk.innerHTML = '<option value="">Mọi kênh</option>' + KENH.map((k) => `<option ${k === kv ? 'selected' : ''}>${k}</option>`).join('');
+  const ds = VD.filter((v) => (!tv || v.trang_thai === tv) && (!kv || v.kenh === kv));
+  veTong();
+  const el = $('vView');
+  if (videoLoi && !VD.length) { el.innerHTML = `<div class="bt-warn">Chưa tải được danh sách video: ${esc(videoLoi)} (đã chạy file SQL 3.1 chưa?)</div>`; return; }
+  if (vKieu === 'bang') {
+    const cot = Object.entries(VST).filter(([k]) => !tv || k === tv); // đang lọc trạng thái: chỉ hiện cột đó
+    el.innerHTML = `<div class="board5" style="${cot.length < 5 ? 'grid-template-columns:minmax(0,1fr)' : ''}">` + cot.map(([k, ten]) => {
+      const it = ds.filter((v) => v.trang_thai === k);
+      return `<div class="lane" data-s="${k}"><h3>${ten}<span class="muted">${it.length}</span></h3>` + it.map((v) =>
+        `<div class="card" data-vid="${esc(v.id)}"><div class="t">${esc(v.ten_sp)}</div><div class="tags"><span class="tag">${esc(v.kenh)}</span>${v.dang_luc ? `<span class="tag">📅 ${gioDang(v)}</span>` : ''}${v.nhac_phut != null && v.dang_luc && v.trang_thai !== 'da_dang' ? '<span class="tag">🔔</span>' : ''}${v.hoa_hong ? `<span class="tag tag-v">+${tien(v.hoa_hong)}</span>` : ''}</div></div>`).join('') + '</div>';
+    }).join('') + '</div>';
+    el.querySelectorAll('.card').forEach((c) => keoV(c, VD.find((v) => v.id === c.dataset.vid)));
+    return;
+  }
+  el.innerHTML = '<table class="bang-ds"><tr><th>Sản phẩm</th><th>Trạng thái</th><th class="hide-m">Kênh</th><th class="hide-m">Giờ đăng</th><th class="hide-m">Hoa hồng</th></tr>' + (ds.length ? ds.map((v) =>
+    `<tr class="dong" data-vid="${esc(v.id)}"><td><b>${esc(v.ten_sp)}</b><div class="tags" style="margin-top:3px"><span class="tag">${esc(v.kenh)}</span>${v.dang_luc ? `<span class="tag">📅 ${gioDang(v)}</span>` : ''}${v.hoa_hong ? `<span class="tag tag-v">+${tien(v.hoa_hong)}</span>` : ''}</div></td><td>${VST[v.trang_thai] || ''}</td><td class="hide-m">${esc(v.kenh)}</td><td class="hide-m">${gioDang(v)}</td><td class="hide-m">${v.hoa_hong ? tien(v.hoa_hong) : '—'}</td></tr>`).join('') : `<tr><td colspan="5" class="muted">${VD.length ? 'Chưa có video nào khớp.' : 'Chưa có video nào. Bấm "+ Video" để thêm.'}</td></tr>`) + '</table>';
+  el.querySelectorAll('tr.dong').forEach((r) => r.onclick = () => moVideo(VD.find((v) => v.id === r.dataset.vid)));
+}
+$('vfTT').onchange = $('vfKenh').onchange = veVideo;
+$('vBang').onclick = () => { vKieu = 'bang'; localStorage.setItem('v-kieu', vKieu); veVideo(); };
+$('vDs').onclick = () => { vKieu = 'ds'; localStorage.setItem('v-kieu', vKieu); veVideo(); };
+
+/* Kéo thẻ video sang cột khác để đổi trạng thái (chuột: kéo luôn; cảm ứng: nhấn giữ ~0,35s rồi kéo). Sang "Đã đăng" mà hoa hồng trống => mở form nhắc nhập. */
+function keoV(el, v) {
+  if (!v) return;
+  let g = null;
+  const xy = (e) => { const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e; return [t.clientX, t.clientY]; };
+  const laneTai = (x, yy) => [...document.querySelectorAll('#vView .lane')].find((l) => { const r = l.getBoundingClientRect(); return x >= r.left && x < r.right && yy >= r.top && yy < r.bottom; });
+  const toLane = (l) => document.querySelectorAll('#vView .lane').forEach((n) => n.classList.toggle('drop', n === l));
+  const go = () => {
+    document.removeEventListener('touchmove', di); document.removeEventListener('mousemove', di);
+    document.removeEventListener('touchend', tha); document.removeEventListener('mouseup', tha); document.removeEventListener('touchcancel', huy);
+  };
+  const don = () => { clearTimeout(g.timer); clearInterval(g.tm); go(); el.classList.remove('keo'); el.style.transform = ''; toLane(null); };
+  const bat = (e, cam) => {
+    if (!cam && e.button > 0) return;
+    const [x, yy] = xy(e);
+    const bd = $('vView').querySelector('.board5');
+    g = { x0: x, y0: yy, on: false, cam, s0: bd ? bd.scrollLeft : 0, max: bd ? bd.scrollWidth - bd.clientWidth : 0, px: x, py: yy, dx: 0, dy: 0 }; // max: chặn cuộn quá cuối (thẻ đang kéo làm bảng dài ra)
+    if (cam) g.timer = setTimeout(() => { g.on = true; el.classList.add('keo'); if (navigator.vibrate) navigator.vibrate(12); }, 350);
+    document.addEventListener(cam ? 'touchmove' : 'mousemove', di, { passive: false });
+    document.addEventListener(cam ? 'touchend' : 'mouseup', tha);
+    if (cam) document.addEventListener('touchcancel', huy);
+  };
+  const ve = () => { // đặt thẻ theo ngón tay + tô cột đang chỉ vào (có tính phần bảng đã cuộn)
+    const bd = $('vView').querySelector('.board5');
+    el.style.transform = `translate(${g.dx + (bd ? bd.scrollLeft - g.s0 : 0)}px,${g.dy}px)`;
+    toLane(laneTai(g.px, g.py));
+  };
+  const di = (e) => {
+    if (!g) return;
+    const [x, yy] = xy(e), dx = x - g.x0, dy = yy - g.y0;
+    if (!g.on) {
+      if (Math.hypot(dx, dy) <= (g.cam ? 8 : 5)) return;
+      if (g.cam) { clearTimeout(g.timer); go(); g = null; return; } // đang cuộn trang
+      g.on = true; el.classList.add('keo');
+    }
+    e.preventDefault();
+    g.px = x; g.py = yy; g.dx = dx; g.dy = dy;
+    ve();
+    // bảng 5 cột có thể cuộn ngang (điện thoại): giữ ngón sát mép thì bảng tự cuộn theo
+    if (!g.tm) g.tm = setInterval(() => {
+      const bd = $('vView').querySelector('.board5');
+      if (!g || !bd || bd.scrollWidth <= bd.clientWidth) return;
+      const r = bd.getBoundingClientRect();
+      if (g.px > r.right - 40) bd.scrollLeft = Math.min(g.max, bd.scrollLeft + 9); else if (g.px < r.left + 40) bd.scrollLeft = Math.max(0, bd.scrollLeft - 9); else return;
+      ve();
+    }, 16);
+    toLane(laneTai(x, yy));
+  };
+  const huy = () => { if (g) { don(); g = null; } };
+  const tha = async (e) => {
+    if (!g) return;
+    const was = g.on, [x, yy] = xy(e);
+    don(); g = null;
+    if (!was) return;
+    if (e.cancelable) e.preventDefault();
+    vuaKeo = Date.now();
+    const l = laneTai(x, yy);
+    if (!l || l.dataset.s === v.trang_thai) return;
+    const f = { trang_thai: l.dataset.s, sua_luc: new Date().toISOString() };
+    Object.assign(v, f); veVideo(); // hiện ngay, rồi lưu
+    const r = await sb.from('video_aff').update(f).eq('id', v.id);
+    if (r.error) toast('Lỗi: ' + r.error.message); else toast('"' + v.ten_sp + '" → ' + VST[f.trang_thai]);
+    await taiVideo(); veVideo();
+    if (!r.error && nhacHH(f.trang_thai, v.hoa_hong == null ? '' : v.hoa_hong)) moVideo(VD.find((x) => x.id === v.id) || v, { nhac: true });
+  };
+  el.addEventListener('mousedown', (e) => bat(e, false));
+  el.addEventListener('touchstart', (e) => bat(e, true), { passive: true });
+  el.onclick = () => { if (Date.now() - vuaKeo < 500) return; moVideo(v); };
+}
+$('bVMoi').onclick = () => moVideo(null);
+const nhacHH = (tt, hh) => tt === 'da_dang' && (hh === '' || hh == null);
+
+function moVideo(v, opt) {
+  const moi = !v;
+  const o = v || { ten_sp: '', link_sp: '', trang_thai: 'y_tuong', kenh: 'TikTok', dang_luc: null, hoa_hong: null, ghi_chu: '', nhac_phut: null };
+  const nhac = o.nhac_phut == null ? null : o.nhac_phut;
+  const d = o.dang_luc ? new Date(o.dang_luc) : null;
+  $('dlg').innerHTML = `
+    <h3>${moi ? 'Video mới' : 'Sửa video'}</h3>
+    <div class="f"><input class="lon" id="vTen" placeholder="Tên sản phẩm" value="${esc(o.ten_sp)}"></div>
+    <div class="f"><label>Link sản phẩm (affiliate)</label><input id="vLink" placeholder="https://…" value="${esc(o.link_sp || '')}"></div>
+    <div class="hang"><div class="f"><label>Trạng thái</label><select id="vTT">${Object.entries(VST).map(([k, t]) => `<option value="${k}" ${k === o.trang_thai ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="f"><label>Kênh đăng</label><select id="vKenh">${KENH.map((k) => `<option ${k === o.kenh ? 'selected' : ''}>${k}</option>`).join('')}</select></div></div>
+    <div class="hang"><div class="f"><label>Ngày đăng (không bắt buộc)</label><input type="date" id="vNgay" value="${d ? ymd(d) : ''}"></div>
+      <div class="f"><label>Giờ đăng</label><input type="time" id="vGio" value="${d ? hm(d) : '20:00'}"></div></div>
+    <div class="hang"><div class="f"><label>Nhắc qua Telegram (cần có ngày đăng)</label><select id="vNhacChon">${[['', 'Không nhắc'], ['0', 'Đúng giờ đăng'], ['15', 'Trước 15 phút'], ['60', 'Trước 1 giờ'], ['tc', 'Tuỳ chỉnh…']].map(([x, t]) => `<option value="${x}" ${(nhac == null ? '' : [0, 15, 60].includes(nhac) ? String(nhac) : 'tc') === x ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="f" id="vgNhac"><label>Nhắc trước (phút)</label><input type="number" id="vNhacPhut" min="0" max="10080" value="${nhac == null ? 30 : nhac}"></div></div>
+    <div class="f"><label>Hoa hồng (đồng, nhập tay)</label><input type="number" id="vHH" min="0" step="1" inputmode="numeric" placeholder="0" value="${o.hoa_hong == null ? '' : esc(o.hoa_hong)}"></div>
+    <div id="vNhac" class="nhac-hh" hidden>Video đã đăng — bạn nhập hoa hồng luôn nhé (bỏ trống cũng được: bấm Lưu thêm một lần nữa).</div>
+    <div class="f"><label>Ghi chú</label><textarea id="vGhi" rows="3">${esc(o.ghi_chu || '')}</textarea></div>
+    ${o.link_sp && /^https?:\/\//.test(o.link_sp) ? `<div class="muted" style="margin-bottom:8px"><a class="lk-sp" href="${esc(o.link_sp)}" target="_blank" rel="noopener">Mở link sản phẩm ↗</a></div>` : ''}
+    <div class="hanh-dong">${moi ? '' : '<button class="btn-chu btn-do" id="vXoa">Xoá</button>'}<div class="spacer"></div>
+      <button class="btn-chu" id="vHuy">Huỷ</button><button class="btn-xanh" id="vLuu">Lưu</button></div>`;
+  let daNhac = false;
+  const hienNhac = (focus) => { const can = nhacHH($('vTT').value, $('vHH').value.trim()); $('vNhac').hidden = !can; if (can && focus) $('vHH').focus(); return can; };
+  const doiNhacV = () => { $('vgNhac').hidden = $('vNhacChon').value !== 'tc'; };
+  $('vNhacChon').onchange = doiNhacV; doiNhacV();
+  $('vTT').onchange = () => { daNhac = false; hienNhac(true); };
+  $('vHH').oninput = () => hienNhac(false);
+  $('vHuy').onclick = dongHop;
+  $('vLuu').onclick = () => { if (!daNhac && hienNhac(true)) { daNhac = true; return; } luuVideo(v); };
+  if (!moi) $('vXoa').onclick = () => xoaVideo(v);
+  $('ov').classList.add('on');
+  if (opt && opt.nhac) hienNhac(true); else if (moi) $('vTen').focus();
+}
+async function luuVideo(v) {
+  const ten = $('vTen').value.trim();
+  if (!ten) return toast('Nhập tên sản phẩm trước nhé');
+  const hhTxt = $('vHH').value.trim();
+  const hh = hhTxt === '' ? null : Math.round(Number(hhTxt));
+  if (hh != null && (!isFinite(hh) || hh < 0)) return toast('Hoa hồng phải là số không âm');
+  const ngay = $('vNgay').value;
+  const row = {
+    ten_sp: ten, link_sp: $('vLink').value.trim() || null, trang_thai: $('vTT').value, kenh: $('vKenh').value,
+    dang_luc: ngay ? parseLocal(ngay, $('vGio').value || '20:00').toISOString() : null,
+    hoa_hong: hh, ghi_chu: $('vGhi').value.trim() || null, sua_luc: new Date().toISOString(),
+  };
+  { const x = $('vNhacChon').value; row.nhac_phut = !ngay || x === '' ? null : x === 'tc' ? Math.max(0, Math.min(10080, parseInt($('vNhacPhut').value, 10) || 0)) : parseInt(x, 10); }
+  $('vLuu').disabled = true;
+  const luuDb = (rw) => v ? sb.from('video_aff').update(rw).eq('id', v.id) : sb.from('video_aff').insert(rw);
+  let r = await luuDb(row), chuaSql = false;
+  if (r.error && /nhac_phut/.test(r.error.message || '')) { // chưa chạy SQL 3.2: vẫn lưu video, chỉ bỏ phần nhắc
+    chuaSql = true; const { nhac_phut, ...khongNhac } = row; r = await luuDb(khongNhac);
+  }
+  if (r.error) { $('vLuu').disabled = false; return toast('Lưu lỗi: ' + r.error.message); }
+  dongHop(); toast(chuaSql && row.nhac_phut != null ? 'Đã lưu video, nhưng chưa nhắc được: cần chạy file SQL 3.2' : v ? 'Đã lưu video' : 'Đã thêm video');
+  await taiVideo(); veVideo();
+}
+async function xoaVideo(v) {
+  if (!confirm('Xoá video "' + v.ten_sp + '"? (vào thùng rác 30 ngày)')) return;
+  const r = await sb.from('video_aff').update({ xoa_luc: new Date().toISOString() }).eq('id', v.id);
+  if (r.error) return toast('Xoá lỗi: ' + r.error.message);
+  dongHop(); toast('Đã chuyển vào thùng rác'); await taiVideo(); veVideo();
+}
+
+/* ---------- Thùng rác (sự kiện + ý tưởng + video) ---------- */
 async function veRac() {
-  const [a, b] = await Promise.all([
+  const [a, b, c] = await Promise.all([
     sb.from('su_kien').select('*').not('xoa_luc', 'is', null),
     sb.from('y_tuong').select('*').not('xoa_luc', 'is', null),
+    sb.from('video_aff').select('*').not('xoa_luc', 'is', null),
   ]);
   if (a.error || b.error) { $('dsRac').textContent = 'Lỗi: ' + (a.error || b.error).message; return; }
-  const all = [...a.data.map((e) => ({ ...e, bang: 'su_kien' })), ...b.data.map((e) => ({ ...e, bang: 'y_tuong' }))]
+  const all = [...a.data.map((e) => ({ ...e, bang: 'su_kien' })), ...b.data.map((e) => ({ ...e, bang: 'y_tuong' })), ...(c.error ? [] : c.data.map((e) => ({ ...e, bang: 'video_aff' })))]
     .sort((x, y) => new Date(y.xoa_luc) - new Date(x.xoa_luc));
   if (!all.length) { $('dsRac').innerHTML = '<div class="muted">Thùng rác trống.</div>'; return; }
   $('dsRac').innerHTML = all.map((e) => {
     const con = Math.max(0, 30 - Math.floor((Date.now() - new Date(e.xoa_luc)) / 86400000));
     let dau, ten, mo;
-    if (e.bang === 'y_tuong') {
+    if (e.bang === 'video_aff') {
+      dau = '<span class="dot" style="background:#34a853"></span>'; ten = '🎬 ' + esc(e.ten_sp);
+      mo = `Video · ${VST[e.trang_thai] || ''} · ${esc(e.kenh)}`;
+    } else if (e.bang === 'y_tuong') {
       dau = '<span class="dot" style="background:#f9ab00"></span>'; ten = '💡 ' + esc(e.tieu_de);
       mo = `Ý tưởng · ${TT[e.trang_thai] || ''} · ${UT[e.uu_tien] || ''}`;
     } else {
@@ -970,7 +1225,7 @@ async function veRac() {
   $('dsRac').querySelectorAll('[data-kp]').forEach((b) => b.onclick = async () => {
     const x = await sb.from(b.dataset.b).update({ xoa_luc: null }).eq('id', b.dataset.kp);
     if (x.error) return toast('Lỗi: ' + x.error.message);
-    toast('Đã khôi phục'); await Promise.all([taiSuKien(), taiYTuong()]); veY(); veRac();
+    toast('Đã khôi phục'); await Promise.all([taiSuKien(), taiYTuong(), taiVideo()]); veY(); veVideo(); veRac();
   });
   $('dsRac').querySelectorAll('[data-xh]').forEach((b) => b.onclick = async () => {
     if (!confirm('Xoá hẳn? Không khôi phục lại được.')) return;
@@ -983,6 +1238,7 @@ async function donRac() {
   const m = new Date(Date.now() - 30 * 86400000).toISOString();
   await sb.from('su_kien').delete().lt('xoa_luc', m);
   await sb.from('y_tuong').delete().lt('xoa_luc', m);
+  await sb.from('video_aff').delete().lt('xoa_luc', m);
 }
 $('btnRac').onclick = () => hienTrang('rac');
 
@@ -1186,6 +1442,8 @@ function veTin() {
   const li = (a) => '<ul>' + a.join('') + '</ul>';
   const lich = Array.isArray(dau.lich) ? dau.lich : [], tre = Array.isArray(dau.tre_han) ? dau.tre_han : [], lau = Array.isArray(dau.de_lau) ? dau.de_lau : [];
   h += `<div class="bt-box"><h3>📅 Lịch hôm nay</h3>${lich.length ? li(lich.map((e) => `<li>${e.ca_ngay ? 'Cả ngày' : esc(e.gio) + (e.gio_ket ? ' – ' + esc(e.gio_ket) : '')} — ${esc(e.tieu_de)}</li>`)) : '<div class="muted">Hôm nay không có lịch</div>'}</div>`;
+  const vdo = Array.isArray(dau.video) ? dau.video : [];
+  if (vdo.length) h += `<div class="bt-box" id="btVideo"><h3>🎬 Video lên lịch hôm nay</h3>${li(vdo.map((x) => `<li>${esc(x.gio)} — ${esc(x.ten_sp)}${x.kenh ? ' (' + esc(x.kenh) + ')' : ''}</li>`))}</div>`;
   h += `<div class="bt-box"><h3>⏰ Việc trễ hạn</h3>${tre.length ? li(tre.map((x) => `<li>${esc(x.tieu_de)} (hạn ${esc(String(x.han).split('-').reverse().slice(0, 2).join('/'))})</li>`)) : '<div class="muted">Không có việc trễ</div>'}</div>`;
   h += `<div class="bt-box"><h3>💡 Ý tưởng để lâu</h3>${lau.length ? li(lau.map((x) => `<li>${esc(x.tieu_de)} — ${esc(x.so_ngay)} ngày chưa đụng tới</li>`)) : '<div class="muted">Không có</div>'}</div>`;
   const ten = [...BT_CHU_DE, ...new Set(tin.map((t) => t.chu_de).filter((c) => !BT_CHU_DE.includes(c)))];

@@ -1,0 +1,93 @@
+0) File SQL 3.1 (kiểm chữ)
+  ĐẠT   Có bảng video_aff + 5 trạng thái + 4 kênh
+  ĐẠT   Có xoá mềm (xoa_luc), sua_luc, tao_luc, dang_luc timestamptz, hoa_hong bigint
+  ĐẠT   RLS bật + policy la_chu_app()
+  ĐẠT   GRANT authenticated + service_role, có realtime
+  ĐẠT   Không có ô lượt xem trong SQL
+  ĐẠT   Menu trái có mục 🎬 Video
+1) Danh sách + lọc
+  ĐẠT   Hiện 4 video
+  ĐẠT   Dòng ghi trạng thái tiếng Việt
+  ĐẠT   Dòng có hoa hồng 185.000 đ cho video đã đăng
+  ĐẠT   Có lọc trạng thái (5 mức) và lọc kênh (4 kênh)
+  ĐẠT   Lọc kênh TikTok: 2 video
+  ĐẠT   Thêm lọc Đã đăng: 1 video (Băng vệ sinh)
+  ĐẠT   Bỏ lọc: đủ 4 video
+2) Thêm video
+  ĐẠT   Form có đủ ô, KHÔNG có ô lượt xem
+  ĐẠT   Trạng thái có đúng 5 mức, kênh có đúng 4
+  ĐẠT   Thiếu tên sản phẩm thì không lưu
+  ĐẠT   Hoa hồng âm thì không lưu
+  ĐẠT   Lưu đủ trường: link, trạng thái, kênh, ghi chú
+  ĐẠT   Ngày giờ đăng lưu đúng (timestamptz) và hoa hồng để trống = null
+  ĐẠT   Dòng mới hiện trong danh sách, hộp thoại đóng
+  ĐẠT   Hoa hồng nhập số thập phân được làm tròn thành số nguyên 1235, không ngày đăng => null
+3) Sửa video
+  ĐẠT   Mở form sửa với dữ liệu cũ
+  ĐẠT   Đã sửa tên/trạng thái/kênh/giờ đăng, sua_luc mới
+  ĐẠT   Có link 'Mở link sản phẩm' khi link hợp lệ
+  ĐẠT   Xoá ngày đăng => dang_luc = null
+4) Nhắc nhập hoa hồng khi sang 'Đã đăng'
+  ĐẠT   Chưa đăng: không có nhắc
+  ĐẠT   Chọn Đã đăng + hoa hồng trống => hiện nhắc và con trỏ vào ô hoa hồng
+  ĐẠT   Bấm Lưu lần 1: chưa lưu, hộp thoại còn mở
+  ĐẠT   Nhập hoa hồng thì nhắc biến mất
+  ĐẠT   Lưu 1 lần khi đã nhập: Đã đăng + hoa hồng 250000
+  ĐẠT   Bỏ trống vẫn được: bấm Lưu lần 2 thì lưu Đã đăng với hoa hồng null
+  ĐẠT   Video đã có hoa hồng 185000 mở ra: không nhắc, Lưu 1 lần
+  ĐẠT   Lưu xong không bị giữ lại
+5) Xoá -> thùng rác dùng chung -> khôi phục / xoá hẳn
+  ĐẠT   Dòng biến mất khỏi danh sách, có xoa_luc (xoá mềm, chưa mất)
+  ĐẠT   Thùng rác có video 🎬 và cả sự kiện cũ
+  ĐẠT   Khôi phục: rời thùng rác (sự kiện cũ vẫn còn)
+  ĐẠT   Video trở lại danh sách với đủ dữ liệu (hoa hồng 1235)
+  ĐẠT   Xoá hẳn: mất khỏi bảng dữ liệu
+  ĐẠT   Tự dọn khi mở app (donRac): video xoá > 30 ngày bị xoá hẳn
+6) Đồng bộ tức thì (giả lập tin báo từ thiết bị khác)
+  ĐẠT   Đã đăng ký nhận thay đổi bảng video_aff
+  ĐẠT   Video từ thiết bị khác hiện ra không cần tải lại
+  ĐẠT   Xoá ở thiết bị khác: biến mất ngay
+  ĐẠT   Không có lỗi JS: []
+7) Mất mạng: xem được bản đã lưu, chỉ đọc
+  ĐẠT   Đã lưu bản video vào máy (mm-video)
+  ĐẠT   Thanh 'mất mạng' hiện
+  ĐẠT   Vẫn thấy danh sách video đã lưu (5 dòng)
+  ĐẠT   Thêm lúc mất mạng: toast thân thiện 'Đang mất mạng — chưa lưu được. Chỉ xem được dữ liệu đã tải.'
+  ĐẠT   Không có video mới trong bảng, hộp thoại giữ nguyên chữ đã gõ, nút Lưu bấm lại được
+  ĐẠT   Sửa lúc mất mạng: dữ liệu thật không đổi (hoa hồng vẫn 185000)
+  ĐẠT   Có mạng lại: thanh ẩn
+  ĐẠT   Có mạng lại: thêm được
+8) Chưa chạy SQL (bảng chưa có): báo rõ, không làm hỏng các mục khác
+  ĐẠT   Mục Lịch vẫn mở bình thường, không toast lỗi video
+  ĐẠT   Trang Video báo 'đã chạy file SQL 3.1 chưa?'
+9) Điện thoại 390x800 (cảm ứng)
+  ĐẠT   [390] Thanh menu dưới có 5 mục, có 🎬 Video
+  ĐẠT   [390] Mở được trang Video, mục sáng lên
+  ĐẠT   [390] Dòng hiện tên + kênh + hoa hồng gọn (cột phụ ẩn)
+  ĐẠT   [390] Danh sách: không cuộn ngang (scrollWidth 390 <= 390)
+  ĐẠT   [390] Danh sách: thanh dưới 5 mục, nằm trọn trong màn (bottom 800 <= 800), mục nào cũng trong chiều ngang, chữ không bị cắt
+  ĐẠT   [390] Nút + mở form Video mới, hộp thoại trong màn
+  ĐẠT   [390] Mọi ô nhập >= 16px (iPhone không tự phóng to) và cao >= 38px
+  ĐẠT   [390] Nhắc hoa hồng hiện, không tràn ngang
+  ĐẠT   [390] Chạm dòng mở form sửa
+  ĐẠT   [390] Tên dài: không cuộn ngang (scrollWidth 390 <= 390)
+  ĐẠT   [390] Tên dài: thanh dưới 5 mục, nằm trọn trong màn (bottom 800 <= 800), mục nào cũng trong chiều ngang, chữ không bị cắt
+  ĐẠT   [390] Cài đặt: không cuộn ngang (scrollWidth 390 <= 390)
+  ĐẠT   [390] Cài đặt: thanh dưới 5 mục, nằm trọn trong màn (bottom 800 <= 800), mục nào cũng trong chiều ngang, chữ không bị cắt
+  ĐẠT   [390] Không có lỗi JS: []
+  ĐẠT   [320] Thanh menu dưới có 5 mục, có 🎬 Video
+  ĐẠT   [320] Mở được trang Video, mục sáng lên
+  ĐẠT   [320] Dòng hiện tên + kênh + hoa hồng gọn (cột phụ ẩn)
+  ĐẠT   [320] Danh sách: không cuộn ngang (scrollWidth 320 <= 320)
+  ĐẠT   [320] Danh sách: thanh dưới 5 mục, nằm trọn trong màn (bottom 800 <= 800), mục nào cũng trong chiều ngang, chữ không bị cắt
+  ĐẠT   [320] Nút + mở form Video mới, hộp thoại trong màn
+  ĐẠT   [320] Mọi ô nhập >= 16px (iPhone không tự phóng to) và cao >= 38px
+  ĐẠT   [320] Nhắc hoa hồng hiện, không tràn ngang
+  ĐẠT   [320] Chạm dòng mở form sửa
+  ĐẠT   [320] Tên dài: không cuộn ngang (scrollWidth 320 <= 320)
+  ĐẠT   [320] Tên dài: thanh dưới 5 mục, nằm trọn trong màn (bottom 800 <= 800), mục nào cũng trong chiều ngang, chữ không bị cắt
+  ĐẠT   [320] Cài đặt: không cuộn ngang (scrollWidth 320 <= 320)
+  ĐẠT   [320] Cài đặt: thanh dưới 5 mục, nằm trọn trong màn (bottom 800 <= 800), mục nào cũng trong chiều ngang, chữ không bị cắt
+  ĐẠT   [320] Không có lỗi JS: []
+KẾT QUẢ: 81/81 ĐẠT
+TẤT CẢ ĐẠT

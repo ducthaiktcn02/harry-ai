@@ -70,6 +70,12 @@ main{flex:1;overflow:auto;position:relative}
 .seg button:first-child{border-radius:4px 0 0 4px}.seg button:last-child{border-radius:0 4px 4px 0;border-left:none}
 .seg button.on{background:#e8f0fe;color:#1967d2}
 .board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.board5{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto}
+.sum{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.sum .s1{background:#f8f9fa;border:1px solid #e8eaed;border-radius:8px;padding:8px 14px}
+.sum .s1 b{display:block;font-size:18px;color:#137333;font-weight:500}
+.ch{font-size:11px;border-radius:10px;padding:2px 8px;background:#e8f0fe;color:#1967d2}
+.gc{display:flex;align-items:center;gap:8px;padding:6px 0}
 .lane{background:#f1f3f4;border-radius:8px;padding:10px;min-height:300px}
 .lane.drop{background:#e8f0fe}
 .lane h3{font-size:14px;font-weight:500;margin:4px 4px 10px;display:flex;justify-content:space-between}
@@ -141,7 +147,7 @@ th{color:#5f6368;font-weight:500}
  .bnav a.on{color:#1967d2;font-weight:500}
  .fab{bottom:76px;right:16px}
  #assist{bottom:76px;right:12px}
- .board{grid-template-columns:1fr}
+ .board,.board5{grid-template-columns:1fr}
  .pad{padding:14px}
  .hide-m{display:none}
 }
@@ -187,6 +193,7 @@ th{color:#5f6368;font-weight:500}
     <nav class="nav">
       <a data-p="cal" class="on" onclick="showPage('cal')">📅 Lịch</a>
       <a data-p="ideas" onclick="showPage('ideas')">💡 Kho ý tưởng</a>
+      <a data-p="video" onclick="showPage('video')">🎬 Video</a>
       <a data-p="news" onclick="showPage('news')">📰 Bản tin sáng</a>
       <a data-p="trash" onclick="showPage('trash')">🗑 Thùng rác</a>
       <a data-p="settings" onclick="showPage('settings')">⚙ Cài đặt</a>
@@ -210,6 +217,18 @@ th{color:#5f6368;font-weight:500}
       <div id="ideasView"></div>
     </div></section>
 
+    <section class="page" id="p-video"><div class="pad">
+      <div class="toolbar">
+        <h2>Video affiliate</h2>
+        <div class="seg"><button class="on" id="vBoard" onclick="vMode('board')">Bảng</button><button id="vList" onclick="vMode('list')">Danh sách</button></div>
+        <select id="vfCh" onchange="renderVideo()"><option value="">Mọi kênh</option></select>
+        <div class="spacer"></div>
+        <button class="btn-blue" onclick="openVid()">+ Video</button>
+      </div>
+      <div id="videoSum"></div>
+      <div id="videoView"></div>
+    </div></section>
+
     <section class="page" id="p-news"><div class="pad news" id="newsView"></div></section>
 
     <section class="page" id="p-trash"><div class="pad" style="max-width:760px">
@@ -225,6 +244,7 @@ th{color:#5f6368;font-weight:500}
       <div class="box"><h3>Nhắc việc</h3>
         <div class="f"><label>Nhắc mặc định khi tạo sự kiện</label><select><option>Trước 15 phút</option><option>Trước 1 giờ</option><option>Không nhắc</option></select></div>
         <div class="muted">Gửi qua Telegram · Trạng thái: <b style="color:#137333">đã kết nối</b></div></div>
+      <div class="box"><h3>📆 Google Calendar</h3><div id="gcBox"></div></div>
       <div class="box"><h3>Bản tin sáng</h3>
         <div class="muted">Gửi lúc <b>8:00</b> mỗi ngày qua Telegram · 10–15 tin · 7 chủ đề · 9 báo</div>
         <div class="muted" style="margin-top:6px">Ý tưởng "để lâu": nằm ở Chưa làm quá <b>14 ngày</b> (nhắc tối đa 3 ý/sáng)</div></div>
@@ -236,6 +256,7 @@ th{color:#5f6368;font-weight:500}
 <div class="bnav">
   <a data-p="cal" class="on" onclick="showPage('cal')"><div>📅</div>Lịch</a>
   <a data-p="ideas" onclick="showPage('ideas')"><div>💡</div>Ý tưởng</a>
+  <a data-p="video" onclick="showPage('video')"><div>🎬</div>Video</a>
   <a data-p="news" onclick="showPage('news')"><div>📰</div>Bản tin</a>
   <a data-p="trash" onclick="showPage('trash')"><div>🗑</div>Thùng rác</a>
 </div>
@@ -285,6 +306,16 @@ let events=[
  {id:7,title:'Dựng video CapCut',date:ymd(addD(wk,3)),start:'10:00',end:'12:00',cat:'vd',repeat:'',remind:15},
  {id:8,title:'Ăn tối cả nhà',date:ymd(addD(wk,6)),start:'18:30',end:'20:00',cat:'gd',repeat:'',remind:0},
  {id:9,title:'Trả tiền điện nước',date:ymd(addD(wk,8)),start:'09:00',end:'09:30',cat:'cn',repeat:'monthly',remind:60}];
+let videos=[
+ {id:51,name:'Kem chống nắng Anessa',link:'https://shopee.vn/product/…',status:'sched',ch:'TikTok',date:ymd(addD(wk,2)),start:'19:30',remind:15,comm:0,note:'Hook: thoa lên tay 3 giây'},
+ {id:52,name:'Son kem lì Black Rouge',link:'https://shopee.vn/product/…',status:'edited',ch:'Facebook',date:'',start:'20:00',remind:0,comm:0,note:''},
+ {id:53,name:'Máy đánh trứng cầm tay',link:'https://shopee.vn/product/…',status:'shot',ch:'Shopee Video',date:'',start:'20:00',remind:0,comm:0,note:'Cần quay thêm cảnh đánh bột'},
+ {id:54,name:'Serum Vitamin C',link:'',status:'idea',ch:'Instagram',date:'',start:'20:00',remind:0,comm:0,note:''},
+ {id:55,name:'Băng vệ sinh quần',link:'https://shopee.vn/product/…',status:'posted',ch:'TikTok',date:ymd(addD(TODAY,-3)),start:'19:00',remind:0,comm:185000,note:''},
+ {id:56,name:'Kem đánh răng Jasmeen',link:'https://shopee.vn/product/…',status:'posted',ch:'Facebook',date:ymd(addD(TODAY,-6)),start:'12:00',remind:0,comm:92000,note:''}];
+const VST={idea:'Ý tưởng',shot:'Đã quay',edited:'Đã dựng',sched:'Lên lịch',posted:'Đã đăng'};
+const CHS=['TikTok','Facebook','Instagram','Shopee Video'];
+const money=n=>n.toLocaleString('vi-VN')+' đ';
 const daysAgo=n=>ymd(addD(TODAY,-n));
 let ideas=[
  {id:21,title:'Làm kênh review đồ bếp',note:'Tìm 10 sản phẩm bán chạy trên Shopee',status:'todo',pri:'Cao',tags:['kênh mới'],due:'',touched:daysAgo(20)},
@@ -307,8 +338,8 @@ function showPage(p){
  const isCal=p==='cal';
  document.getElementById('calTools').style.visibility=isCal?'visible':'hidden';
  document.getElementById('viewSel').style.display=isCal?'':'none';
- document.getElementById('title').textContent=isCal?'':{ideas:'Kho ý tưởng',news:'Bản tin sáng',trash:'Thùng rác',settings:'Cài đặt'}[p];
- if(isCal)renderCal();if(p==='ideas')renderIdeas();if(p==='news')renderNews();if(p==='trash')renderTrash();if(p==='settings')renderSettings();
+ document.getElementById('title').textContent=isCal?'':{ideas:'Kho ý tưởng',video:'Video affiliate',news:'Bản tin sáng',trash:'Thùng rác',settings:'Cài đặt'}[p];
+ if(isCal)renderCal();if(p==='ideas')renderIdeas();if(p==='video')renderVideo();if(p==='news')renderNews();if(p==='trash')renderTrash();if(p==='settings')renderSettings();
 }
 function renderCats(){document.getElementById('catList').innerHTML=CATS.map(c=>`<div class="cat"><span class="dot" style="background:${c.color}"></span>${c.name}</div>`).join('')}
 
@@ -323,7 +354,9 @@ function occurs(e,ds){
  if(e.repeat==='weekly')return a.getDay()===b.getDay();
  if(e.repeat==='monthly')return a.getDate()===b.getDate();
  return false}
-const evOn=ds=>events.filter(e=>occurs(e,ds)).sort((x,y)=>x.start<y.start?-1:1);
+const vidEv=()=>videos.filter(v=>v.date).map(v=>({id:10000+v.id,vid:v.id,title:'🎬 '+v.name,date:v.date,start:v.start,end:pad(Math.floor((mins(v.start)+30)/60)%24)+':'+pad((mins(v.start)+30)%60),cat:'vd',repeat:'',remind:v.remind}));
+const allEv=()=>events.concat(vidEv());
+const evOn=ds=>allEv().filter(e=>occurs(e,ds)).sort((x,y)=>x.start<y.start?-1:1);
 const mins=t=>{const[h,m]=t.split(':');return +h*60+ +m};
 function setView(v){view=v;renderCal()}
 function goToday(){cur=new Date(TODAY);renderCal()}
@@ -355,14 +388,14 @@ function renderMonth(){
  document.getElementById('calView').innerHTML=`<div class="month">${h}</div>`;
 }
 let dragId=null;
-function dropEv(ev,col){col.classList.remove('drop');const e=events.find(x=>x.id===dragId);if(!e)return;
+function dropEv(ev,col){col.classList.remove('drop');const e=allEv().find(x=>x.id===dragId);if(!e)return;
  const dur=mins(e.end)-mins(e.start);let m=Math.round(ev.offsetY/.8/15)*15;if(ev.target!==col)m=mins(e.start);
  const fm=x=>pad(Math.floor(x/60)%24)+':'+pad(x%60);
- e.date=col.dataset.d;e.start=fm(m);e.end=fm(Math.min(m+dur,23*60+59));renderCal();toast(`Đã dời "${e.title}" sang ${e.start}, ${e.date.split('-').reverse().join('/')}`)}
+ e.date=col.dataset.d;e.start=fm(m);e.end=fm(Math.min(m+dur,23*60+59));if(e.vid){const v=videos.find(x=>x.id===e.vid);v.date=e.date;v.start=e.start}renderCal();toast(`Đã dời "${e.title}" sang ${e.start}, ${e.date.split('-').reverse().join('/')}`)}
 function clickSlot(ev,col){const m=Math.floor(ev.offsetY/.8/30)*30;openCreate(col.dataset.d,pad(Math.floor(m/60))+':'+pad(m%60))}
 const REP={'':'Không lặp','daily':'Hằng ngày','weekly':'Hằng tuần','monthly':'Hằng tháng'};
 const REM={0:'Không nhắc',15:'Trước 15 phút',60:'Trước 1 giờ',1440:'Trước 1 ngày'};
-function showEv(id,ds){const e=events.find(x=>x.id===id);
+function showEv(id,ds){if(id>=10000)return openVid(id-10000);const e=events.find(x=>x.id===id);
  dlg(`<div style="display:flex;gap:10px;align-items:flex-start"><span class="dot" style="background:${cat(e.cat).color};margin-top:6px"></span><div><h3 style="margin:0">${e.title}</h3>
  <div class="muted" style="margin-top:4px">${ds.split('-').reverse().join('/')} · ${e.start} – ${e.end}</div>
  <div class="muted">${cat(e.cat).name} · ${REP[e.repeat]} · 🔔 ${REM[e.remind]||('Trước '+e.remind+' phút')} (Telegram)</div></div></div>
@@ -435,7 +468,7 @@ function renderTrash(){const v=document.getElementById('trashView');
  if(!trash.length){v.innerHTML='<div class="muted" style="padding:30px 0;text-align:center">Thùng rác trống</div>';return}
  v.innerHTML=trash.map((t,k)=>{const left=30-Math.round((TODAY-new Date(t.deleted+'T00:00'))/864e5);
   return `<div class="trash-row"><span class="tag">${t.kind}</span><div class="grow"><b>${t.title}</b><div class="muted">Xoá ngày ${t.deleted.split('-').reverse().join('/')} · còn ${left} ngày</div></div><button class="btn-text" onclick="restore(${k})">Khôi phục</button><button class="btn-text" style="color:#c5221f" onclick="trash.splice(${k},1);renderTrash();toast('Đã xoá hẳn')">Xoá hẳn</button></div>`}).join('')}
-function restore(k){const t=trash.splice(k,1)[0];(t.kind==='Sự kiện'?events:ideas).push(t.obj);renderTrash();toast(`Đã khôi phục "${t.title}"`)}
+function restore(k){const t=trash.splice(k,1)[0];(t.kind==='Sự kiện'?events:t.kind==='Video'?videos:ideas).push(t.obj);renderTrash();toast(`Đã khôi phục "${t.title}"`)}
 
 // ===== Bản tin =====
 const NEWS=[
@@ -461,7 +494,57 @@ function newsIdea(a){if(a.dataset.done)return;ideas.unshift({id:++uid,title:a.da
  a.dataset.done=1;a.textContent='✓ Đã lưu vào Kho ý tưởng';a.style.color='#137333';toast('Đã lưu vào Kho ý tưởng')}
 
 // ===== Cài đặt =====
-function renderSettings(){document.getElementById('catEdit').innerHTML=CATS.map(c=>`<div class="cat" style="padding:6px 0"><input type="color" value="${c.color}" onchange="CATS.find(x=>x.id==='${c.id}').color=this.value;renderCats()" style="width:28px;height:24px;border:none;background:none"><span class="grow" style="flex:1">${c.name}</span><button class="btn-text" onclick="toast('Demo: sẽ đổi tên')">Sửa</button></div>`).join('')}
+function renderSettings(){renderGC();document.getElementById('catEdit').innerHTML=CATS.map(c=>`<div class="cat" style="padding:6px 0"><input type="color" value="${c.color}" onchange="CATS.find(x=>x.id==='${c.id}').color=this.value;renderCats()" style="width:28px;height:24px;border:none;background:none"><span class="grow" style="flex:1">${c.name}</span><button class="btn-text" onclick="toast('Demo: sẽ đổi tên')">Sửa</button></div>`).join('')}
+
+// ===== Video affiliate =====
+let vm='board';
+function vMode(m){vm=m;document.getElementById('vBoard').classList.toggle('on',m==='board');document.getElementById('vList').classList.toggle('on',m==='list');renderVideo()}
+function renderVideo(){
+ const sel=document.getElementById('vfCh'),cv=sel.value;
+ sel.innerHTML='<option value="">Mọi kênh</option>'+CHS.map(c=>`<option ${c===cv?'selected':''}>${c}</option>`).join('');
+ const list=videos.filter(v=>!cv||v.ch===cv);
+ const mk=ymd(TODAY).slice(0,7),inM=list.filter(v=>v.status==='posted'&&v.date.slice(0,7)===mk);
+ const tot=inM.reduce((s,v)=>s+v.comm,0);
+ document.getElementById('videoSum').innerHTML=`<div class="sum"><div class="s1"><span class="muted">Hoa hồng tháng ${TODAY.getMonth()+1}</span><b>${money(tot)}</b></div>`+
+  CHS.map(c=>{const t=inM.filter(v=>v.ch===c).reduce((s,v)=>s+v.comm,0);return t?`<div class="s1"><span class="muted">${c}</span><b>${money(t)}</b></div>`:''}).join('')+
+  `<div class="s1"><span class="muted">Lên lịch sắp tới</span><b style="color:#1967d2">${list.filter(v=>v.status==='sched').length} video</b></div></div>`;
+ const dt=v=>v.date?`<span class="tag">📅 ${v.date.split('-').reverse().slice(0,2).join('/')} ${v.start}</span>`:'';
+ const cm=v=>v.comm?`<span class="tag" style="background:#e6f4ea;color:#137333">+${money(v.comm)}</span>`:'';
+ const el=document.getElementById('videoView');
+ if(vm==='board'){
+  el.innerHTML=`<div class="board5">`+Object.entries(VST).map(([k,n])=>{const it=list.filter(v=>v.status===k);
+   return `<div class="lane" data-s="${k}" ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="dropVid(this)"><h3>${n}<span class="muted">${it.length}</span></h3>`+
+   it.map(v=>`<div class="card" draggable="true" ondragstart="dragVid=${v.id}" onclick="openVid(${v.id})"><div class="t">${v.name}</div><div class="tags"><span class="ch">${v.ch}</span>${dt(v)}${cm(v)}</div></div>`).join('')+`</div>`}).join('')+`</div>`;
+ }else{
+  el.innerHTML=`<table><tr><th>Sản phẩm</th><th>Trạng thái</th><th>Kênh</th><th class="hide-m">Giờ đăng</th><th class="hide-m">Hoa hồng</th></tr>`+
+  list.map(v=>`<tr style="cursor:pointer" onclick="openVid(${v.id})"><td><b>${v.name}</b></td><td>${VST[v.status]}</td><td><span class="ch">${v.ch}</span></td><td class="hide-m">${dt(v)}</td><td class="hide-m">${v.comm?money(v.comm):'—'}</td></tr>`).join('')+`</table>`}
+}
+let dragVid=null;
+function dropVid(l){l.classList.remove('drop');const v=videos.find(x=>x.id===dragVid);if(!v)return;v.status=l.dataset.s;renderVideo();toast(`"${v.name}" → ${VST[v.status]}`+(v.status==='sched'&&!v.date?' (nhớ đặt ngày giờ đăng)':''))}
+function openVid(id){const v=id?videos.find(x=>x.id===id):{name:'',link:'',status:'idea',ch:'TikTok',date:'',start:'20:00',remind:15,comm:0,note:''};
+ dlg(`<h3>${id?'Sửa video':'Video mới'}</h3>
+ <div class="f"><input class="big" id="vN" placeholder="Tên sản phẩm" value="${v.name}"></div>
+ <div class="f"><label>Link sản phẩm (affiliate)</label><input id="vL" value="${v.link}" placeholder="https://…"></div>
+ <div class="row2"><div class="f"><label>Trạng thái</label><select id="vS">${Object.entries(VST).map(([k,n])=>`<option value="${k}" ${k===v.status?'selected':''}>${n}</option>`).join('')}</select></div>
+ <div class="f"><label>Kênh đăng</label><select id="vC">${CHS.map(c=>`<option ${c===v.ch?'selected':''}>${c}</option>`).join('')}</select></div></div>
+ <div class="row2"><div class="f"><label>Ngày đăng (có thì hiện trong Lịch)</label><input type="date" id="vD" value="${v.date}"></div><div class="f"><label>Giờ đăng</label><input type="time" id="vT" value="${v.start}"></div></div>
+ <div class="row2"><div class="f"><label>Nhắc qua Telegram + điện thoại</label><select id="vR">${Object.entries(REM).map(([k,n])=>`<option value="${k}" ${+k===v.remind?'selected':''}>${n}</option>`).join('')}</select></div>
+ <div class="f"><label>Hoa hồng (đồng, nhập tay)</label><input type="number" id="vM" value="${v.comm||''}" placeholder="0"></div></div>
+ <div class="f"><label>Ghi chú</label><textarea id="vO" rows="2">${v.note}</textarea></div>
+ <div class="actions">${id?`<button class="btn-text" onclick="delVid(${id})">Xoá</button>`:''}<button class="btn-text" onclick="closeDlg()">Huỷ</button><button class="btn-blue" onclick="saveVid(${id||0})">Lưu</button></div>`);
+ setTimeout(()=>document.getElementById('vN').focus(),50)}
+function saveVid(id){const g=x=>document.getElementById(x).value;
+ const o={name:g('vN')||'(Chưa đặt tên)',link:g('vL'),status:g('vS'),ch:g('vC'),date:g('vD'),start:g('vT')||'20:00',remind:+g('vR'),comm:+g('vM')||0,note:g('vO')};
+ if(id)Object.assign(videos.find(x=>x.id===id),o);else videos.unshift({id:++uid,...o});closeDlg();showPage('video');toast(o.date?'Đã lưu — video đã hiện trong Lịch':'Đã lưu video')}
+function delVid(id){const v=videos.find(x=>x.id===id);videos=videos.filter(x=>x.id!==id);trash.unshift({kind:'Video',title:v.name,deleted:ymd(TODAY),obj:v});closeDlg();renderVideo();toast('Đã chuyển vào thùng rác')}
+
+// ===== Google Calendar (giả lập) =====
+let gc={on:false,last:''};
+function renderGC(){document.getElementById('gcBox').innerHTML=gc.on?
+ `<div class="gc"><span style="color:#137333">●</span> Đã kết nối · chỉ <b>lịch chính</b> · đồng bộ 2 chiều mỗi ~5 phút</div><div class="muted">Lần đồng bộ cuối: ${gc.last||'chưa có'}</div>
+  <div style="margin-top:8px"><button class="btn-blue" onclick="gc.last='vừa xong';renderGC();toast('Demo: đã đồng bộ — 2 sự kiện mới từ Google, 1 sự kiện đẩy sang Google')">Đồng bộ ngay</button> <button class="btn-text" onclick="gc.on=false;renderGC();toast('Đã tắt đồng bộ (dữ liệu giữ nguyên)')">Tắt đồng bộ</button></div>`:
+ `<div class="muted">Chưa kết nối. Khi bật: sự kiện tạo ở Google Calendar hiện trong Harry AI và ngược lại. Sửa/xoá ở bên nào thì bên kia đổi theo (bản sửa sau cùng thắng).</div>
+  <div style="margin-top:8px"><button class="btn-blue" onclick="gc.on=true;gc.last='vừa xong';renderGC();toast('Demo: bản thật sẽ hiện màn Google xin quyền xem/sửa lịch')">Kết nối Google Calendar</button></div>`}
 
 // ===== Trợ lý (giả lập, bản thật dùng Gemini) =====
 function toggleAssist(){const a=document.getElementById('assist');a.classList.toggle('on');if(a.classList.contains('on'))setTimeout(()=>document.getElementById('aIn').focus(),50)}

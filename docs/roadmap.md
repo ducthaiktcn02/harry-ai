@@ -66,6 +66,41 @@ Quyết định ở Bước D: **bản tin 8:00 chạy trên Supabase** (hẹn g
 - Xong khi: người dùng dùng ổn, không còn lỗi lớn.
 - Bằng chứng: danh sách lỗi đã sửa trong `docs/loi-da-gap.md`.
 
-## Để sau (chưa làm ở bản đầu)
-- Đồng bộ 2 chiều Google Calendar.
-- Quản lý video affiliate (tiến độ video, lịch đăng, link sản phẩm, hoa hồng).
+## Giai đoạn 3 — Mở rộng (người dùng yêu cầu 2026-11-29; cổng 1 + demo (cổng 2) đã chốt 2026-11-29 — đang bắt đầu code 3.1; thêm: khi sang "Đã đăng" mà chưa nhập hoa hồng thì nhắc nhập)
+Quyết định: làm **B trước, A sau** (B dùng lại lịch + nhắc việc đã có; A cần xin quyền Google nên rủi ro hơn). A = hai chiều, chỉ lịch chính. B = hoa hồng nhập tay.
+
+### MỐC 3 — Quản lý video affiliate
+
+#### 3.1 Danh sách video affiliate (thêm/sửa/xoá) — ✅ code + test giả ĐẠT 2026-11-30 (81/81 + 10 bộ cũ ĐẠT; chưa chạy SQL thật)
+- Làm: bảng `video_aff` (RLS `la_chu_app()` + GRANT authenticated/service_role + realtime): tên sản phẩm, link sản phẩm, trạng thái (ý tưởng → đã quay → đã dựng → lên lịch → đã đăng), kênh đăng (TikTok/Facebook/Instagram/Shopee Video), ngày giờ đăng, hoa hồng (nhập tay, đồng), ghi chú. Mục **🎬 Video** trong menu; thêm/sửa/xoá vào thùng rác 30 ngày chung.
+- Xong khi: tạo video ở máy tính → iPhone thấy ngay; xoá → khôi phục được từ thùng rác; người lạ bị chặn.
+- Bằng chứng: ảnh danh sách + form, log test, ảnh người lạ bị chặn.
+
+#### 3.2 Bảng tiến độ + lịch đăng vào lịch chính — ✅ code + test giả ĐẠT 2026-11-30 (chưa chạy SQL/deploy thật)
+- Làm: bảng kéo thả theo cột trạng thái + lọc theo kênh/trạng thái; video có ngày giờ đăng tự hiện trong Lịch (màu loại "Quay/làm video"), có nhắc Telegram + push như sự kiện thường; đổi giờ ở lịch ↔ đổi giờ đăng ở video.
+- Xong khi: đặt giờ đăng → thấy trong lịch + nhận nhắc đúng giờ (≤ ~1 phút).
+- Bằng chứng: ảnh bảng, ảnh lịch, log nhắc.
+
+#### 3.3 Hoa hồng + hoàn thiện mốc — ✅ code + test giả ĐẠT 2026-11-30 (chưa deploy `ban-tin-gui` mới / iPhone thật)
+- Làm: tổng hoa hồng theo tháng (và theo kênh), xem được khi mất mạng (chỉ đọc), giao diện điện thoại gọn, thêm vào bản tin sáng 1 dòng "video lên lịch hôm nay" (tuỳ chọn, nhỏ).
+- Xong khi: nhập hoa hồng vài video → tổng tháng đúng; 16+ màn điện thoại không vỡ.
+- Bằng chứng: ảnh tổng hợp, log test, ảnh rà điện thoại.
+- **Cổng 3 (cuối mốc 3):** người dùng dùng thử thật.
+
+### MỐC 4 — Đồng bộ 2 chiều Google Calendar (lịch chính)
+
+#### 4.1 Kết nối Google Calendar + kéo về
+- Làm: thêm quyền Calendar vào đăng nhập Google, lưu khoá làm mới (refresh token) an toàn trong Supabase (không lộ ra trang web); Edge Function kéo sự kiện lịch chính về `su_kien` (có cột lưu id Google, thời điểm đồng bộ). **Lưu ý rủi ro:** Google Cloud đang ở chế độ Testing → khoá hết hạn ~7 ngày; cần chuyển "In production" (người dùng duy nhất, chấp nhận cảnh báo "chưa xác minh") — hướng dẫn người dùng làm.
+- Xong khi: sự kiện tạo bên Google Calendar xuất hiện trong Harry AI.
+- Bằng chứng: ảnh 2 bên + log.
+
+#### 4.2 Đẩy từ Harry AI sang Google
+- Làm: tạo/sửa/xoá (kể cả lặp, ngoại lệ) ở Harry AI → cập nhật Google; ánh xạ id hai bên; chống vòng lặp (cái vừa đẩy không kéo lại thành bản mới).
+- Xong khi: tạo/sửa/xoá ở Harry AI → Google Calendar đổi theo; không bị nhân đôi.
+- Bằng chứng: ảnh trước/sau + log.
+
+#### 4.3 Đồng bộ tự động + xung đột
+- Làm: hẹn giờ pg_cron mỗi ~5 phút kéo thay đổi; xử lý xung đột (bản sửa sau cùng thắng, ghi log); hết hạn khoá → báo rõ trong Cài đặt + Telegram; nút "Đồng bộ ngay"; tắt/bật đồng bộ.
+- Xong khi: sửa 1 bên, tối đa ~5 phút bên kia khớp; xung đột/mất khoá được báo, không mất dữ liệu.
+- Bằng chứng: log chạy nhiều lượt, ảnh Cài đặt.
+- **Cổng 3 (cuối mốc 4):** người dùng dùng thử thật.

@@ -43,7 +43,7 @@ CATS = [dict(id='cv', ten='Công việc', mau='#1a73e8', thu_tu=1)]
 
 FAKE = """
 (function(){ let saved=null; try{saved=JSON.parse(localStorage.getItem('__fdb')||'null')}catch(_){}
- window.__DB=saved||{su_kien:[],y_tuong:%s,ban_tin:%s}; })();
+ window.__DB=saved||{su_kien:[],y_tuong:%s,ban_tin:%s,video_aff:[]}; })();
 window.__RT={}; let __n=100; window.__goi=[]; window.__fnMode='ok';
 const __luuDb=()=>localStorage.setItem('__fdb',JSON.stringify(window.__DB));
 const DEF={y_tuong:()=>({ghi_chu:null,trang_thai:'chua_lam',uu_tien:'vua',nhan:[],han:null,thu_tu:0,tao_luc:new Date().toISOString(),sua_luc:new Date().toISOString(),xoa_luc:null,nguon:null,link:null}),
@@ -201,7 +201,7 @@ with sync_playwright() as p:
 
     say("8) Điện thoại (390x800)")
     ctx, pg, errs, dlg = mo(b, viewport=dict(width=390, height=800), has_touch=True, is_mobile=True, device_scale_factor=2)
-    check("Thanh menu dưới có 4 mục: Lịch / Ý tưởng / Bản tin / Cài đặt", pg.locator("#duoi a").count() == 4 and 'Bản tin' in pg.locator("#duoi a[data-p=tin]").inner_text())
+    check("Thanh menu dưới có 5 mục: Lịch / Ý tưởng / Video / Bản tin / Cài đặt", pg.locator("#duoi a").count() == 5 and 'Bản tin' in pg.locator("#duoi a[data-p=tin]").inner_text())
     pg.tap("#duoi a[data-p=tin]"); pg.wait_for_selector("#btView .bt-item"); pg.wait_for_timeout(300)
     check("Mở được Bản tin từ thanh dưới (mục sáng lên)", pg.locator("#p-tin.on").count() == 1 and pg.locator("#duoi a[data-p=tin].on").count() == 1)
     check("Không tràn ngang trên điện thoại", pg.evaluate("document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1"))
