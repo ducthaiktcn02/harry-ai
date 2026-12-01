@@ -21,4 +21,5 @@ def gop(ten, files):
 gop('ban-tin-lay', ['nguon.ts', 'loi.ts', 'index.ts'])
 gop('ban-tin-gui', ['loi.ts', 'index.ts'])
 gop('widget', ['loi.ts', 'index.ts'])
+gop('gcal-dong-bo', ['loi.ts', 'index.ts'])
 print('xong')

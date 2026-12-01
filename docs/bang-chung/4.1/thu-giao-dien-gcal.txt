@@ -1,0 +1,39 @@
+1) Chưa kết nối (chưa có dòng trạng thái)
+  ĐẠT   Hộp 'Google Calendar' có trong Cài đặt, trạng thái 'chưa kết nối'
+  ĐẠT   Chỉ có nút Kết nối (không có Đồng bộ ngay / Ngắt kết nối)
+  ĐẠT   Bấm Kết nối: gọi Google OAuth, scope calendar.readonly, access_type=offline, prompt=consent
+  ĐẠT   Bấm Kết nối: đặt cờ phiên 'gcal-ket-noi' để biết lần quay lại là việc kết nối
+2) Quay lại từ Google (có khoá làm mới) -> gửi tới function, xoá khỏi trình duyệt, tự đồng bộ
+  ĐẠT   Gọi function 2 lần: luu_khoa (kèm khoá + email) rồi keo_ve, đều kèm token đăng nhập
+  ĐẠT   Khoá làm mới + provider_token đã bị xoá khỏi localStorage của trình duyệt
+  ĐẠT   Cờ phiên đã xoá; chuỗi khoá không còn ở đâu trong trang (DOM)
+  ĐẠT   Hộp chuyển sang 'Đã kết nối' + email + 7 sự kiện
+  ĐẠT   Toast báo đã kéo (1 mới, 2 cập nhật)
+  ĐẠT   Nút: Đồng bộ ngay + Ngắt kết nối hiện, nút Kết nối ẩn
+  ĐẠT   Sự kiện kéo từ Google hiện trong Lịch
+3) Đăng nhập thường (không bấm Kết nối) có khoá -> KHÔNG gửi, vẫn xoá khỏi trình duyệt
+  ĐẠT   Không gọi function, khoá vẫn bị xoá khỏi localStorage
+4) Nút Đồng bộ ngay + Ngắt kết nối
+  ĐẠT   Đã kết nối: hiện email, 'Lần đồng bộ cuối' và số sự kiện, không có dòng lỗi
+  ĐẠT   Đang đồng bộ: nút bị khoá + đổi chữ
+  ĐẠT   Xong: nút mở lại, toast hiện kết quả
+  ĐẠT   Ngắt kết nối: có hỏi xác nhận, gọi ngat_ket_noi, hộp về 'chưa kết nối'
+  ĐẠT   Không có lỗi JavaScript
+5) Đã kết nối nhưng lần cuối bị lỗi
+  ĐẠT   Hiện dòng lỗi màu đỏ (chuỗi tiếng Việt từ máy chủ) mà vẫn có nút Đồng bộ ngay
+  ĐẠT   Bấm Đồng bộ khi Google lỗi: toast 'Đồng bộ lỗi: ...' và hộp vẫn hiện lỗi
+  ĐẠT   Function chưa deploy (404): thông báo hướng dẫn
+  ĐẠT   Không phải chủ app (403): hiện lý do
+  ĐẠT   Không có lỗi JavaScript
+6) Hết quyền (invalid_grant) -> cần kết nối lại
+  ĐẠT   Hộp 'Cần kết nối lại' + lỗi + nút 'Kết nối lại' (không có Đồng bộ ngay)
+7) Kết nối bị Google từ chối (không tick quyền Calendar)
+  ĐẠT   Toast nêu lý do tiếng Việt; hộp vẫn 'chưa kết nối'; khoá vẫn bị xoá khỏi trình duyệt
+8) Chưa chạy SQL 4.1 (bảng chưa có)
+  ĐẠT   Báo 'đã chạy sql/4.1-google-calendar.sql chưa?', không có nút nào
+  ĐẠT   Các hộp khác của Cài đặt vẫn hoạt động (Loại việc hiện)
+9) Điện thoại (390x844)
+  ĐẠT   Hộp nằm gọn trong màn hình điện thoại (không tràn ngang)
+  ĐẠT   Nút bấm cao ≥ 36px
+
+KẾT QUẢ: TẤT CẢ ĐẠT

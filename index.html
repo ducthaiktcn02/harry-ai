@@ -328,6 +328,15 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
             <button class="btn-out" id="tbTat">Tắt</button>
             <button class="btn-out" id="tbThu">Gửi thử</button>
           </div></div>
+        <div class="hop" id="hopGc" data-st="dang-tai"><h3>📆 Google Calendar</h3>
+          <div id="gcTrang" style="font-size:14px;margin-bottom:6px"></div>
+          <div class="muted" id="gcHuong" style="margin-bottom:10px"></div>
+          <div id="gcLoi" style="font-size:13px;color:#d93025;margin-bottom:10px" hidden></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-xanh" id="gcKetNoi">Kết nối Google Calendar</button>
+            <button class="btn-xanh" id="gcDongBo">Đồng bộ ngay</button>
+            <button class="btn-out" id="gcNgat">Ngắt kết nối</button>
+          </div></div>
         <div class="hop"><h3>Thùng rác</h3><button class="btn-out" id="btnRac">🗑 Mở thùng rác</button></div>
         <div class="hop"><h3>Tài khoản</h3>
           <div class="muted" id="email" style="margin-bottom:10px"></div>
@@ -425,13 +434,13 @@ async function capNhat() {
 $('btnVao').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
 const dangXuat = async () => { await sb.auth.signOut(); user = null; capNhat(); };
 $('btnRa').onclick = dangXuat; $('btnRaLoi').onclick = dangXuat;
-sb.auth.onAuthStateChange((ev) => { if (ev !== 'TOKEN_REFRESHED') setTimeout(capNhat, 0); });
+sb.auth.onAuthStateChange((ev, ses) => { if (ev !== 'TOKEN_REFRESHED') setTimeout(capNhat, 0); if (ses && ses.provider_refresh_token) setTimeout(() => guiKhoaGc(ses), 0); });
 
 /* ---------- Dữ liệu ---------- */
 let daDangKy = false;
 async function batDau() {
   if (!matMang) await donRac().catch(() => {});
-  await Promise.all([taiLoai(), taiSuKien(), taiYTuong(), taiVideo()]);
+  await Promise.all([taiLoai(), taiSuKien(), taiYTuong(), taiVideo(), taiGc()]);
   veTatCa(); veY(); veVideo();
   window.addEventListener('offline', () => datMatMang(true));
   window.addEventListener('online', async () => { await Promise.all([taiLoai(), taiSuKien(), taiYTuong(), taiVideo()]); veTatCa(); veY(); veVideo(); });
@@ -442,6 +451,7 @@ async function batDau() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'loai_viec' }, async () => { await taiLoai(); veTatCa(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'y_tuong' }, async () => { await taiYTuong(); veY(); if ($('p-rac').classList.contains('on')) veRac(); if ($('p-tin').classList.contains('on')) veTin(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'video_aff' }, async () => { await taiVideo(); veVideo(); if ($('p-rac').classList.contains('on')) veRac(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gcal_trang_thai' }, () => { taiGc(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ban_tin' }, async () => { if ($('p-tin').classList.contains('on')) { await taiBanTin(); veTin(); } })
       .subscribe();
     document.addEventListener('visibilitychange', async () => { if (!document.hidden && user) { await Promise.all([taiSuKien(), taiYTuong(), taiVideo()]); veLich(); veY(); veVideo(); } });
@@ -1309,6 +1319,100 @@ $('tbThu').onclick = async () => {
     if (j.gui > 0) toast('Đã gửi thử tới ' + j.gui + ' thiết bị — chờ vài giây');
     else toast('Chưa gửi được: ' + ((j.loi && j.loi[0]) || 'không có thiết bị nào đăng ký'));
   } catch (e) { toast('Gửi thử lỗi: ' + (e.message || e)); }
+};
+
+/* ---------- Google Calendar (4.1): kết nối + kéo sự kiện về ---------- */
+const GC_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // 4.1 chỉ cần đọc; 4.2 sẽ nâng quyền
+let GC = null, gcLoiTai = '', gcBan = false;
+async function taiGc() {
+  try {
+    const r = await sb.from('gcal_trang_thai').select('*').maybeSingle();
+    if (r.error) { gcLoiTai = loiMang(r.error.message) ? 'Cần có mạng để xem trạng thái.' : 'Chưa dùng được (đã chạy sql/4.1-google-calendar.sql chưa?)'; GC = null; }
+    else { GC = r.data || null; gcLoiTai = ''; }
+  } catch (e) { gcLoiTai = 'Chưa dùng được: ' + (e.message || e); GC = null; }
+  veGc();
+}
+function veGc() {
+  const g = GC || {}, ngay = (v) => { const d = new Date(v); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + hm(d); };
+  let st, hd = '', loi = '', ketNoi = false, dongBo = false, ngat = false, nhan = 'Kết nối Google Calendar', stKey;
+  if (gcLoiTai) { st = '⚠️ ' + gcLoiTai; stKey = 'loi-bang'; }
+  else if (g.da_ket_noi) {
+    stKey = g.loi_cuoi ? 'loi' : 'da-ket-noi';
+    st = '✅ Đã kết nối' + (g.email ? ' · ' + g.email : '');
+    hd = 'Chỉ lấy <b>lịch chính</b>, từ 30 ngày trước đến 180 ngày sau. Lần đồng bộ cuối: ' + (g.lan_dong_bo_cuoi ? ngay(g.lan_dong_bo_cuoi) + (g.so_su_kien_keo != null ? ' · ' + g.so_su_kien_keo + ' sự kiện' : '') : 'chưa có') + '. Bản này chỉ kéo từ Google về (chưa đẩy ngược).';
+    loi = g.loi_cuoi || ''; dongBo = true; ngat = true;
+  } else if (g.can_ket_noi_lai) {
+    stKey = 'can-ket-noi-lai'; st = '⚠️ Cần kết nối lại'; hd = 'Google không còn cho phép xem lịch. Bấm “Kết nối lại” và chọn “Cho phép”.'; loi = g.loi_cuoi || ''; ketNoi = true; nhan = 'Kết nối lại';
+  } else {
+    stKey = 'chua-ket-noi'; st = '⚪ Chưa kết nối'; hd = 'Bấm “Kết nối”, đăng nhập đúng tài khoản Google của bạn rồi chọn “Cho phép” xem lịch. Sự kiện trong Google Calendar sẽ hiện trong Lịch của Harry AI.'; ketNoi = true;
+    if (g.loi_cuoi) loi = g.loi_cuoi;
+  }
+  $('hopGc').dataset.st = stKey;
+  $('gcTrang').textContent = st; $('gcHuong').innerHTML = hd;
+  $('gcLoi').hidden = !loi; $('gcLoi').textContent = loi ? 'Lỗi: ' + loi : '';
+  $('gcKetNoi').hidden = !ketNoi; $('gcKetNoi').textContent = nhan; $('gcDongBo').hidden = !dongBo; $('gcNgat').hidden = !ngat;
+  $('gcDongBo').disabled = gcBan; $('gcDongBo').textContent = gcBan ? 'Đang đồng bộ…' : 'Đồng bộ ngay';
+}
+async function goiGc(hanhDong, extra, tk) {
+  const res = await fetch(C.SUPABASE_URL + '/functions/v1/gcal-dong-bo', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk, apikey: C.SUPABASE_PUBLISHABLE_KEY }, body: JSON.stringify({ hanh_dong: hanhDong, ...(extra || {}) }) });
+  const j = await res.json().catch(() => ({}));
+  return { res, j };
+}
+const tkHienTai = async () => { const { data } = await sb.auth.getSession(); return data && data.session && data.session.access_token; };
+/* Xoá khoá Google khỏi bộ nhớ trình duyệt (chỉ cần lúc kết nối; khoá thật nằm ở máy chủ) */
+function xoaKhoaGoogleTrongMay() {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!/^sb-.*-auth-token$/.test(k)) continue;
+      const s = JSON.parse(localStorage.getItem(k) || 'null');
+      if (s && (s.provider_refresh_token || s.provider_token)) { delete s.provider_refresh_token; delete s.provider_token; localStorage.setItem(k, JSON.stringify(s)); }
+    }
+  } catch (_) { /* bỏ qua */ }
+}
+function loiGc(res, j) {
+  if (j && j.loi) return j.loi;
+  if (res.status === 404) return 'Chưa tạo function gcal-dong-bo trên Supabase (xem docs/huong-dan-4.1.md).';
+  return 'Lỗi ' + res.status;
+}
+/* Sau khi Google đưa người dùng quay lại: có khoá làm mới thì gửi lên máy chủ lưu, rồi xoá khỏi trình duyệt */
+async function guiKhoaGc(ses) {
+  const rt = ses && ses.provider_refresh_token, tk = ses && ses.access_token;
+  const cho = sessionStorage.getItem('gcal-ket-noi') === '1';
+  xoaKhoaGoogleTrongMay();
+  if (!rt || !cho) return; // đăng nhập thường (không bấm Kết nối) thì bỏ qua, tránh ghi đè khoá cũ bằng khoá thiếu quyền lịch
+  sessionStorage.removeItem('gcal-ket-noi');
+  try {
+    const { res, j } = await goiGc('luu_khoa', { refresh_token: rt, email: (ses.user && ses.user.email) || null }, tk);
+    if (!res.ok || !j.ok) { toast('Kết nối Google Calendar chưa được: ' + loiGc(res, j)); await taiGc(); return; }
+    toast('Đã kết nối Google Calendar. Đang kéo sự kiện…');
+    await taiGc();
+    await dongBoGc(true);
+  } catch (e) { toast('Kết nối Google Calendar lỗi: ' + (e.message || e)); }
+}
+async function dongBoGc(imLang) {
+  if (gcBan) return; gcBan = true; veGc();
+  try {
+    const tk = await tkHienTai(); if (!tk) return toast('Hãy đăng nhập lại');
+    const { res, j } = await goiGc('keo_ve', null, tk);
+    if (!res.ok || !j.ok) toast('Đồng bộ lỗi: ' + loiGc(res, j));
+    else toast((imLang ? 'Đã kéo về ' : 'Đã đồng bộ: ') + j.tong + ' sự kiện (' + j.moi + ' mới, ' + j.cap_nhat + ' cập nhật, ' + j.vao_thung_rac + ' vào thùng rác)');
+  } catch (e) { toast('Đồng bộ lỗi: ' + (e.message || e)); }
+  finally { gcBan = false; await taiGc(); try { await taiSuKien(); veLich(); } catch (_) { /* bỏ qua */ } }
+}
+$('gcKetNoi').onclick = () => {
+  sessionStorage.setItem('gcal-ket-noi', '1');
+  sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, scopes: GC_SCOPE, queryParams: { access_type: 'offline', prompt: 'consent' } } });
+};
+$('gcDongBo').onclick = () => dongBoGc(false);
+$('gcNgat').onclick = async () => {
+  if (!confirm('Ngắt kết nối Google Calendar? Các sự kiện đã kéo về vẫn giữ nguyên trong Lịch.')) return;
+  try {
+    const tk = await tkHienTai(); if (!tk) return toast('Hãy đăng nhập lại');
+    const { res, j } = await goiGc('ngat_ket_noi', null, tk);
+    toast(!res.ok || !j.ok ? 'Ngắt kết nối lỗi: ' + loiGc(res, j) : 'Đã ngắt kết nối Google Calendar');
+  } catch (e) { toast('Ngắt kết nối lỗi: ' + (e.message || e)); }
+  await taiGc();
 };
 
 /* ---------- Trợ lý gõ câu tự nhiên (2.7) ---------- */

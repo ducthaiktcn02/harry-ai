@@ -1,0 +1,83 @@
+[ĐẠT] date 2026-12-05 -> 00:00 giờ VN = 2026-12-04T17:00:00Z, cả ngày
+[ĐẠT] dateTime +07:00 giữ đúng thời điểm
+[ĐẠT] dateTime múi giờ khác (-05:00) và Z đổi đúng sang UTC
+[ĐẠT] dateTime không có múi giờ -> coi là giờ VN
+[ĐẠT] Dữ liệu rác (thiếu, date sai dạng, dateTime hỏng) -> null
+[ĐẠT] Sự kiện giờ: tiêu đề cắt khoảng trắng, ghi chú từ description, bat_dau/ket_thuc UTC, ca_ngay=false
+[ĐẠT] Cả ngày: ca_ngay=true, bat_dau 00:00 VN, ket_thuc = 00:00 VN ngày sau (đúng kiểu app lưu)
+[ĐẠT] Cả ngày nhiều ngày (10..12) -> kết thúc 13/12 00:00 VN; thiếu tiêu đề -> "(Không tiêu đề)"; không description -> ghi_chu null
+[ĐẠT] Sự kiện dài 0 phút -> ket_thuc = bat_dau + 15 phút (app cần ket_thuc > bat_dau)
+[ĐẠT] status cancelled -> loại "huy" kèm id (kể cả khi thiếu start)
+[ĐẠT] Thiếu id / không có start / mảng rác -> null (bỏ qua, không ném lỗi)
+[ĐẠT] Kế hoạch: thêm 1 (new, chỉ một lần dù trùng giữa trang), sửa 1 (chg), huỷ 1 (gone)
+[ĐẠT] Kế hoạch: Google không đổi (cùng updated) -> bỏ qua; dòng trong thùng rác không hồi sinh; huỷ đã rác/chưa từng thấy -> bỏ qua; 1 mục rác đếm khongDoc
+[ĐẠT] Kế hoạch: patch chỉ gồm tiêu đề/ghi chú/giờ/cả ngày/gcal_sua_luc/sua_luc (không đụng loai, nhac_phut, lap)
+[ĐẠT] Số sự kiện Google (tong) không tính sự kiện huỷ và bản trùng
+[ĐẠT] bienMat: dòng Harry có gcal_id mà Google không nhắc tới -> bị đưa vào rác; dòng đã rác hoặc còn nhắc tới thì không
+[ĐẠT] invalid_grant -> cần kết nối lại
+[ĐẠT] invalid_client -> báo cấu hình Secret, không bắt kết nối lại
+[ĐẠT] Calendar 401 / 403 thiếu quyền -> cần kết nối lại
+[ĐẠT] Calendar 403 chưa bật API -> nhắc bật Google Calendar API
+[ĐẠT] 429 / 500 -> lỗi tạm, không bắt kết nối lại
+[ĐẠT] khoaDung đúng/sai/rỗng/chưa đặt; laRefreshToken kiểm dạng
+[ĐẠT] 401: không token, không x-cron-key
+[ĐẠT] 401: Authorization không phải Bearer / quá ngắn
+[ĐẠT] 403: người lạ có token hợp lệ nhưng không phải chủ app
+[ĐẠT] 403: x-cron-key sai / rỗng
+[ĐẠT] 403: secret CRON_KEY chưa đặt -> mọi x-cron-key bị từ chối
+[ĐẠT] Bị từ chối thì không ghi DB và không gọi Google
+[ĐẠT] x-cron-key đúng nhưng chỉ được keo_ve: luu_khoa / ngat_ket_noi -> 403
+[ĐẠT] GET -> 405; OPTIONS -> 200 có CORS cho x-cron-key
+[ĐẠT] 400: body không phải JSON / mảng / hành động lạ / thiếu hành động
+[ĐẠT] luu_khoa: ok, refresh_token được lưu đúng vào gcal_khoa (1 dòng) kèm email
+[ĐẠT] luu_khoa: gcal_trang_thai đánh dấu đã kết nối + email, không có trường khoá
+[ĐẠT] luu_khoa: đã thử đổi khoá với Google (đúng client_id/secret) trước khi lưu
+[ĐẠT] luu_khoa: phản hồi KHÔNG chứa refresh_token (hay access token)
+[ĐẠT] luu_khoa lần 2 (kết nối lại): vẫn đúng 1 dòng, không nhân đôi
+[ĐẠT] luu_khoa: Google báo invalid_grant -> ok:false + can_ket_noi_lai, KHÔNG lưu gì
+[ĐẠT] luu_khoa: Google không cấp quyền Calendar -> ok:false, KHÔNG lưu
+[ĐẠT] luu_khoa: refresh_token thiếu / sai dạng -> 400, không gọi Google
+[ĐẠT] Thiếu GOOGLE_CLIENT_SECRET: ok:false, thông báo tiếng Việt nêu rõ tên Secret, không gọi Google, không lưu
+[ĐẠT] Thiếu GOOGLE_CLIENT_ID: cũng báo rõ
+[ĐẠT] luu_khoa: lỗi ghi DB -> ok:false, thông báo chung (không lộ chi tiết)
+[ĐẠT] keo_ve khi chưa kết nối -> ok:false "Chưa kết nối", không gọi Google
+[ĐẠT] keo_ve lần đầu: ok, 4 sự kiện (họp, sinh nhật, 2 lần lặp), 4 mới, huỷ không tính
+[ĐẠT] Sự kiện giờ: tiêu đề, ghi chú, giờ đúng, loai mặc định "cv", ca_ngay=false, gcal_sua_luc = updated của Google
+[ĐẠT] Sự kiện cả ngày: ca_ngay=true, bat_dau 00:00 giờ VN, thời lượng đúng 24h
+[ĐẠT] Sự kiện lặp của Google (singleEvents) lưu thành 2 sự kiện lẻ, lap = none
+[ĐẠT] Tổng cộng 4 dòng mới + 2 dòng có sẵn; không có dòng của sự kiện đã huỷ chưa từng thấy
+[ĐẠT] Sự kiện thuần Harry AI (gcal_id rỗng) và dòng Google ngoài cửa sổ KHÔNG bị đụng
+[ĐẠT] Gọi Calendar API: lịch "primary", singleEvents=true, đúng cửa sổ -30/+180 ngày, kèm Bearer access token
+[ĐẠT] gcal_trang_thai sau kéo: lan_dong_bo_cuoi mới, so_su_kien_keo=4, loi_cuoi rỗng, da_ket_noi
+[ĐẠT] Phản hồi keo_ve không chứa refresh_token / access token
+[ĐẠT] refresh_token chỉ được ghi vào gcal_khoa, không vào bảng nào khác
+[ĐẠT] keo_ve lần 2 (Google không đổi): 0 mới, 0 sửa, 0 rác, 5 bỏ qua (4 không đổi + 1 huỷ chưa từng thấy); số dòng vẫn 6, id không đổi
+[ĐẠT] keo_ve lần 2: không có lệnh ghi nào vào su_kien
+[ĐẠT] Sửa tiêu đề + giờ bên Google -> cập nhật CÙNG dòng (id cũ), không nhân đôi (vẫn 6 dòng)
+[ĐẠT] Cập nhật từ Google giữ nguyên phần của Harry (loai "vd", nhac_phut 30)
+[ĐẠT] Đổi từ sự kiện giờ sang cả ngày bên Google -> ca_ngay=true
+[ĐẠT] Xoá bên Google (cancelled) và biến mất khỏi danh sách -> cả 2 vào THÙNG RÁC (xoa_luc), không xoá cứng
+[ĐẠT] Các sự kiện còn lại không bị rác; thuần Harry và dòng ngoài cửa sổ vẫn nguyên
+[ĐẠT] Kéo tiếp: dòng đã vào rác không bị hồi sinh, không đổi xoa_luc, không nhân đôi
+[ĐẠT] Dòng trong thùng rác không tự hồi sinh dù Google có sự kiện (người dùng tự khôi phục nếu muốn)
+[ĐẠT] Sửa tay ở Harry khi Google không đổi -> lần kéo sau KHÔNG ghi đè (4.1 chỉ kéo thay đổi mới của Google)
+[ĐẠT] Phân trang: 600 sự kiện = 3 lần gọi trang (250/250/100), đủ 600 dòng, không trùng gcal_id
+[ĐẠT] Trang 2, 3 có pageToken
+[ĐẠT] Phân trang: kéo lần 2 vẫn 600 dòng (không nhân đôi)
+[ĐẠT] Lỗi ở trang 2: ok:false, KHÔNG ghi gì vào su_kien (không đưa nhầm sự kiện vào rác), loi_cuoi được ghi
+[ĐẠT] invalid_grant lúc kéo: ok:false (200, không crash), can_ket_noi_lai, báo tiếng Việt
+[ĐẠT] invalid_grant: ghi loi_cuoi + can_ket_noi_lai, da_ket_noi=false, xoá khoá vô dụng, KHÔNG đụng su_kien
+[ĐẠT] Calendar API chưa bật (403) -> báo rõ cách bật, không bắt kết nối lại, khoá giữ nguyên
+[ĐẠT] Thiếu quyền (403 insufficientPermissions) -> cần kết nối lại
+[ĐẠT] Mất mạng tới Google -> ok:false thông báo tiếng Việt, loi_cuoi ghi, không crash
+[ĐẠT] Thiếu secrets lúc kéo: ok:false nêu rõ, ghi loi_cuoi, không gọi Google, không đụng su_kien
+[ĐẠT] Lỗi ghi DB khi thêm sự kiện -> ok:false, loi_cuoi ghi
+[ĐẠT] Hai lần kéo chạy cùng lúc: DB chặn trùng (unique gcal_id) -> không có dòng nhân đôi
+[ĐẠT] Sau lần kéo lỗi trùng, kéo lại bình thường: vẫn 4 dòng
+[ĐẠT] x-cron-key đúng: keo_ve chạy được (không cần token người dùng)
+[ĐẠT] ngat_ket_noi: xoá khoá, da_ket_noi=false, email rỗng; sự kiện đã kéo giữ nguyên (4 dòng)
+[ĐẠT] ngat_ket_noi: có báo Google thu hồi quyền (revoke) bằng khoá cũ
+[ĐẠT] Sau ngắt: keo_ve -> ok:false "Chưa kết nối"; ngắt lần 2 không lỗi
+[ĐẠT] Suốt bộ test: KHÔNG phản hồi nào chứa refresh_token hay access token
+
+81/81 ĐẠT (deno 2.9.8 (stable, release, x86_64-pc-windows-msvc); chạy không có --allow-net: không mở mạng thật)
