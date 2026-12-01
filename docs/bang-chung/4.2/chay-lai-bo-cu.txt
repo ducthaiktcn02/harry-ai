@@ -1,0 +1,20 @@
+Chạy lại TOÀN BỘ bộ test cũ (bản sao thư mục tạm, không ghi đè bằng chứng cũ) - 2026-12-01
+thu_ban_tin_gia | 39/39 ĐẠT (deno 2.9.8 (stable, release, x86_64-pc-windows-msvc)) | hỏng=0
+thu_ban_tin_giao_dien_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_ban_tin_gui_gia | 92/92 ĐẠT (deno 2.9.8 (stable, release, x86_64-pc-windows-msvc); chạy không có --allow-net: không mở mạng thật) | hỏng=0
+thu_gcal_gia | 172/172 ĐẠT (deno 2.9.8 (stable, release, x86_64-pc-windows-msvc); chạy không có --allow-net: không mở mạng thật) | hỏng=0
+thu_gcal_giao_dien_gia | KẾT QUẢ: TẤT CẢ ĐẠT | hỏng=0
+thu_hoa_hong_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_lap_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_lich_gia | dien-thoai so su kien tren luoi: 2 | loi JS: [] | hỏng=0
+thu_mat_mang_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_nhac_gia | KẾT QUẢ: TẤT CẢ ĐẠT | hỏng=0
+thu_nhac_video_gia | 28/28 ĐẠT | hỏng=0
+thu_push_gia | KẾT QUẢ: TẤT CẢ ĐẠT | hỏng=0
+thu_thongbao_gia | KẾT QUẢ: TẤT CẢ ĐẠT | hỏng=0
+thu_tro_ly_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_video_bang_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_video_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_vuot_gia | TẤT CẢ ĐẠT | hỏng=0
+thu_widget_gia | 69/69 ĐẠT (deno 2.9.8 (stable, release, x86_64-pc-windows-msvc); chạy không có --allow-net: không mở mạng thật) | hỏng=0
+thu_y_tuong_gia | TẤT CẢ ĐẠT | hỏng=0

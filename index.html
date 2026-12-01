@@ -331,7 +331,9 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
         <div class="hop" id="hopGc" data-st="dang-tai"><h3>📆 Google Calendar</h3>
           <div id="gcTrang" style="font-size:14px;margin-bottom:6px"></div>
           <div class="muted" id="gcHuong" style="margin-bottom:10px"></div>
+          <div id="gcGhi" style="font-size:13px;margin-bottom:10px" hidden></div>
           <div id="gcLoi" style="font-size:13px;color:#d93025;margin-bottom:10px" hidden></div>
+          <div id="gcLoiDay" style="font-size:13px;color:#d93025;margin-bottom:10px" hidden></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn-xanh" id="gcKetNoi">Kết nối Google Calendar</button>
             <button class="btn-xanh" id="gcDongBo">Đồng bộ ngay</button>
@@ -739,7 +741,7 @@ async function luu(ev) {
     r = ev ? await sb.from('su_kien').update(row).eq('id', ev.id) : await sb.from('su_kien').insert(row);
   }
   if (r.error) { $('bLuu').disabled = false; return toast('Lưu lỗi: ' + r.error.message); }
-  dongHop(); toast(ev ? 'Đã lưu thay đổi' : 'Đã thêm sự kiện');
+  dongHop(); toast(ev ? 'Đã lưu thay đổi' : 'Đã thêm sự kiện'); yeuCauDayDi();
   await taiSuKien(); veLich();
 }
 async function xoa(ev) {
@@ -752,7 +754,7 @@ async function xoa(ev) {
     r = await sb.from('su_kien').update({ xoa_luc: new Date().toISOString() }).eq('id', ev.id);
   }
   if (r.error) return toast('Xoá lỗi: ' + r.error.message);
-  dongHop(); toast('Đã xoá sự kiện'); await taiSuKien(); veLich();
+  dongHop(); toast('Đã xoá sự kiện'); yeuCauDayDi(); await taiSuKien(); veLich();
 }
 
 /* ---------- Sự kiện lặp: hỏi 3 lựa chọn + áp dụng ---------- */
@@ -868,6 +870,7 @@ function keoTha(el, ev) {
       dongHop(); if (!pham) return veLich();
       r = await apDung(ev, f, pham);
     } else r = await sb.from('su_kien').update(f).eq('id', ev.id);
+    if (!r.error) yeuCauDayDi();
     if (r.error) toast('Lỗi: ' + r.error.message); else toast('Đã chuyển sang ' + hm(ns) + ' ' + THU[ns.getDay()] + ' ' + ns.getDate() + '/' + (ns.getMonth() + 1));
     await taiSuKien(); veLich();
   };
@@ -1235,13 +1238,13 @@ async function veRac() {
   $('dsRac').querySelectorAll('[data-kp]').forEach((b) => b.onclick = async () => {
     const x = await sb.from(b.dataset.b).update({ xoa_luc: null }).eq('id', b.dataset.kp);
     if (x.error) return toast('Lỗi: ' + x.error.message);
-    toast('Đã khôi phục'); await Promise.all([taiSuKien(), taiYTuong(), taiVideo()]); veY(); veVideo(); veRac();
+    toast('Đã khôi phục'); if (b.dataset.b === 'su_kien') yeuCauDayDi(); await Promise.all([taiSuKien(), taiYTuong(), taiVideo()]); veY(); veVideo(); veRac();
   });
   $('dsRac').querySelectorAll('[data-xh]').forEach((b) => b.onclick = async () => {
     if (!confirm('Xoá hẳn? Không khôi phục lại được.')) return;
     const x = await sb.from(b.dataset.b).delete().eq('id', b.dataset.xh);
     if (x.error) return toast('Lỗi: ' + x.error.message);
-    toast('Đã xoá hẳn'); veRac();
+    toast('Đã xoá hẳn'); if (b.dataset.b === 'su_kien') yeuCauDayDi(); veRac();
   });
 }
 async function donRac() {
@@ -1322,7 +1325,7 @@ $('tbThu').onclick = async () => {
 };
 
 /* ---------- Google Calendar (4.1): kết nối + kéo sự kiện về ---------- */
-const GC_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'; // 4.1 chỉ cần đọc; 4.2 sẽ nâng quyền
+const GC_SCOPE = 'https://www.googleapis.com/auth/calendar.events'; // 4.2: đọc + tạo/sửa/xoá sự kiện (đủ cho đồng bộ 2 chiều, không đụng cài đặt lịch)
 let GC = null, gcLoiTai = '', gcBan = false;
 async function taiGc() {
   try {
@@ -1334,12 +1337,15 @@ async function taiGc() {
 }
 function veGc() {
   const g = GC || {}, ngay = (v) => { const d = new Date(v); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + hm(d); };
-  let st, hd = '', loi = '', ketNoi = false, dongBo = false, ngat = false, nhan = 'Kết nối Google Calendar', stKey;
+  let st, hd = '', loi = '', ghi = '', loiDay = '', ketNoi = false, dongBo = false, ngat = false, nhan = 'Kết nối Google Calendar', stKey;
   if (gcLoiTai) { st = '⚠️ ' + gcLoiTai; stKey = 'loi-bang'; }
   else if (g.da_ket_noi) {
     stKey = g.loi_cuoi ? 'loi' : 'da-ket-noi';
     st = '✅ Đã kết nối' + (g.email ? ' · ' + g.email : '');
-    hd = 'Chỉ lấy <b>lịch chính</b>, từ 30 ngày trước đến 180 ngày sau. Lần đồng bộ cuối: ' + (g.lan_dong_bo_cuoi ? ngay(g.lan_dong_bo_cuoi) + (g.so_su_kien_keo != null ? ' · ' + g.so_su_kien_keo + ' sự kiện' : '') : 'chưa có') + '. Bản này chỉ kéo từ Google về (chưa đẩy ngược).';
+    hd = 'Chỉ dùng <b>lịch chính</b>. Kéo về từ 30 ngày trước đến 180 ngày sau. Lần kéo cuối: ' + (g.lan_dong_bo_cuoi ? ngay(g.lan_dong_bo_cuoi) + (g.so_su_kien_keo != null ? ' · ' + g.so_su_kien_keo + ' sự kiện' : '') : 'chưa có') + '.';
+    ghi = g.co_quyen_ghi ? '✅ Có quyền ghi · đẩy sự kiện từ Harry AI sang Google tự động. Lần đẩy cuối: ' + (g.lan_day_cuoi ? ngay(g.lan_day_cuoi) : 'chưa có') + ' · đã đẩy ' + (g.so_da_day || 0) + ' thay đổi.' : '⚠️ Cần cấp thêm quyền ghi để đẩy sự kiện sang Google. Bấm “Cấp thêm quyền ghi” (Kết nối lại).';
+    if (!g.co_quyen_ghi) { ketNoi = true; nhan = 'Cấp thêm quyền ghi (Kết nối lại)'; }
+    loiDay = g.loi_day_cuoi || '';
     loi = g.loi_cuoi || ''; dongBo = true; ngat = true;
   } else if (g.can_ket_noi_lai) {
     stKey = 'can-ket-noi-lai'; st = '⚠️ Cần kết nối lại'; hd = 'Google không còn cho phép xem lịch. Bấm “Kết nối lại” và chọn “Cho phép”.'; loi = g.loi_cuoi || ''; ketNoi = true; nhan = 'Kết nối lại';
@@ -1350,6 +1356,8 @@ function veGc() {
   $('hopGc').dataset.st = stKey;
   $('gcTrang').textContent = st; $('gcHuong').innerHTML = hd;
   $('gcLoi').hidden = !loi; $('gcLoi').textContent = loi ? 'Lỗi: ' + loi : '';
+  $('gcGhi').hidden = !ghi; $('gcGhi').textContent = ghi;
+  $('gcLoiDay').hidden = !loiDay; $('gcLoiDay').textContent = loiDay ? 'Lỗi đẩy sang Google: ' + loiDay : '';
   $('gcKetNoi').hidden = !ketNoi; $('gcKetNoi').textContent = nhan; $('gcDongBo').hidden = !dongBo; $('gcNgat').hidden = !ngat;
   $('gcDongBo').disabled = gcBan; $('gcDongBo').textContent = gcBan ? 'Đang đồng bộ…' : 'Đồng bộ ngay';
 }
@@ -1394,11 +1402,35 @@ async function dongBoGc(imLang) {
   if (gcBan) return; gcBan = true; veGc();
   try {
     const tk = await tkHienTai(); if (!tk) return toast('Hãy đăng nhập lại');
+    if (GC && GC.co_quyen_ghi) await dayDiGc(tk); // đẩy trước để phần vừa sửa ở Harry không bị kéo ngược
     const { res, j } = await goiGc('keo_ve', null, tk);
     if (!res.ok || !j.ok) toast('Đồng bộ lỗi: ' + loiGc(res, j));
     else toast((imLang ? 'Đã kéo về ' : 'Đã đồng bộ: ') + j.tong + ' sự kiện (' + j.moi + ' mới, ' + j.cap_nhat + ' cập nhật, ' + j.vao_thung_rac + ' vào thùng rác)');
   } catch (e) { toast('Đồng bộ lỗi: ' + (e.message || e)); }
   finally { gcBan = false; await taiGc(); try { await taiSuKien(); veLich(); } catch (_) { /* bỏ qua */ } }
+}
+/* 4.2: đẩy thay đổi từ Harry AI sang Google. Lặp tới khi hết việc (tối đa 6 lượt). Trả về kết quả cuối (hoặc null nếu lỗi mạng) */
+let dayBan = false, dayHen = null;
+async function dayDiGc(tk) {
+  let kq = null;
+  for (let i = 0; i < 6; i++) {
+    let r;
+    try { r = await goiGc('day_di', null, tk); } catch (_) { return kq; }
+    kq = r.j;
+    if (!r.res.ok || !r.j || !r.j.ok || !r.j.con_lai) break;
+  }
+  return kq;
+}
+/* Gọi sau mỗi lần lưu/xoá/khôi phục/kéo thả: gộp trong ~2,5 giây, chỉ khi đã kết nối + có quyền ghi, im lặng khi lỗi (hẹn giờ 4.3 sẽ bù) */
+function yeuCauDayDi() {
+  if (!(GC && GC.da_ket_noi && GC.co_quyen_ghi)) return;
+  clearTimeout(dayHen);
+  dayHen = setTimeout(async () => {
+    if (dayBan || gcBan) { yeuCauDayDi(); return; }
+    dayBan = true;
+    try { const tk = await tkHienTai(); if (tk) await dayDiGc(tk); } catch (_) { /* im lặng */ }
+    finally { dayBan = false; }
+  }, 2500);
 }
 $('gcKetNoi').onclick = () => {
   sessionStorage.setItem('gcal-ket-noi', '1');
@@ -1505,7 +1537,7 @@ async function luuTroLy(loai) {
     if (!r.error) cur = s;
   }
   if (r.error) { $('tlOk').disabled = false; return toast('Lưu lỗi: ' + r.error.message); }
-  dongHop(); toast(loai === 'y_tuong' ? 'Đã thêm ý tưởng' : 'Đã thêm sự kiện');
+  dongHop(); toast(loai === 'y_tuong' ? 'Đã thêm ý tưởng' : 'Đã thêm sự kiện'); if (loai !== 'y_tuong') yeuCauDayDi();
   if (loai === 'y_tuong') { await taiYTuong(); hienTrang('y'); } else { await taiSuKien(); hienTrang('lich'); }
 }
 $('fabTl').onclick = () => moTroLy();

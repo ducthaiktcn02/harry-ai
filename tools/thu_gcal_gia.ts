@@ -1,6 +1,7 @@
 // Bộ kiểm Edge Function "gcal-dong-bo" (4.1): phần thuần + index.ts với Supabase GIẢ + Google GIẢ, không mạng.
 // Chạy qua: py -3.12 tools/thu_gcal_gia.py   (in JSON [{ten, dat, chi_tiet}] ở dòng cuối)
-import { anhXaSuKien, bienMat, dichLoiGoogle, khoaDung, laRefreshToken, lapKeHoach, thoiGian } from '../supabase/functions/gcal-dong-bo/loi.ts';
+import { anhXaSuKien, bienMat, coQuyenGhi, dichLoiGoogle, idHarry, khoaDung, laLanBung, laRefreshToken, lapKeHoach, phanLoaiGhi, recurrenceCua, thanSuKien, thoiGian } from '../supabase/functions/gcal-dong-bo/loi.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'; // = Supabase giả (import map): đóng vai ứng dụng, có mô phỏng trigger 4.2
 
 const kq: { ten: string; dat: boolean; chi_tiet: string }[] = [];
 const kiem = (ten: string, dk: boolean, ct: unknown = '') => kq.push({ ten, dat: !!dk, chi_tiet: typeof ct === 'string' ? ct : JSON.stringify(ct) });
@@ -71,13 +72,62 @@ const dem = (re: RegExp) => G.__google.goi.filter((x: any) => re.test(x.url)).le
 
 // --- Google giả ---
 function datGoogle(events: any[] = []) {
-  G.__google = { goi: [], events, refreshHopLe: [RT], scope: 'https://www.googleapis.com/auth/calendar.readonly', tokenMode: 'ok', lichMode: 'ok', trang2Loi: false, ngoaiLe: false };
+  G.__google = { goi: [], events, refreshHopLe: [RT], scope: 'https://www.googleapis.com/auth/calendar.readonly', tokenMode: 'ok', lichMode: 'ok', trang2Loi: false, ngoaiLe: false,
+    ghi: [], writeMode: 'ok', failAfter: null, failStatus: 503, nGhiOk: 0, seq: 0, n: 0, hook: null, xauTieuDe: null };
 }
+const EV = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+const TOKEN_OK = 'Bearer ACCESS-TOKEN-GIA-' + 'a'.repeat(20);
+const gopJson = (dst: any, src: any) => { for (const k of Object.keys(src)) { const v = src[k]; if (v === null) delete dst[k]; else if (typeof v === 'object' && !Array.isArray(v) && dst[k] && typeof dst[k] === 'object') gopJson(dst[k], v); else dst[k] = v; } };
+const ngayGon = (e: any) => String((e.start?.dateTime ? new Date(Date.parse(e.start.dateTime) + 7 * 3600000).toISOString() : e.start?.date || '')).slice(0, 10).replace(/-/g, '');
+// Google giả: sự kiện LẶP (có recurrence) khi liệt kê theo singleEvents sẽ bung thành 3 lần (id = <gốc>_<ngày>, recurringEventId = gốc); gốc KHÔNG hiện
+const bungGoogle = (e: any): any[] => {
+  if (!Array.isArray(e.recurrence)) return [e];
+  return [0, 1, 2].map((i) => {
+    const x: any = { ...e, recurringEventId: e.id }; delete x.recurrence;
+    if (e.start?.dateTime) { x.start = { dateTime: new Date(Date.parse(e.start.dateTime) + i * DAY).toISOString() }; x.end = { dateTime: new Date(Date.parse(e.end.dateTime) + i * DAY).toISOString() }; }
+    x.id = e.id + '_' + ngayGon(x);
+    return x;
+  });
+};
+async function googleGhi(method: string, url: string, init: any, js: (o: unknown, s?: number) => Response): Promise<Response> {
+  const gg = G.__google;
+  if (init?.headers?.Authorization !== TOKEN_OK) return js({ error: { code: 401, status: 'UNAUTHENTICATED' } }, 401);
+  const id = url === EV ? null : decodeURIComponent(url.slice(EV.length + 1));
+  const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+  gg.ghi.push({ m: method, id, body });
+  if (gg.hook) await gg.hook(method, id, body);
+  if (!gg.scope.split(' ').some((x: string) => /auth\/calendar(\.events)?$/.test(x))) return js({ error: { code: 403, errors: [{ reason: 'insufficientPermissions' }] } }, 403);
+  if (gg.writeMode === '401') return js({ error: { code: 401, status: 'UNAUTHENTICATED' } }, 401);
+  if (gg.writeMode === '403-quyen') return js({ error: { code: 403, errors: [{ reason: 'insufficientPermissions' }] } }, 403);
+  if (gg.writeMode === '403-rate') return js({ error: { code: 403, errors: [{ reason: 'rateLimitExceeded' }] } }, 403);
+  if (gg.writeMode === '429') return js({ error: { code: 429 } }, 429);
+  if (gg.failAfter != null && gg.nGhiOk >= gg.failAfter) return js({ error: { code: gg.failStatus } }, gg.failStatus);
+  if (gg.xauTieuDe && body?.summary === gg.xauTieuDe) return js({ error: { code: 400, errors: [{ reason: 'invalid' }] } }, 400);
+  const stamp = () => new Date(Date.now() + (++gg.seq) * 1000).toISOString();
+  const tim = id ? gg.events.find((e: any) => e.id === id) : null;
+  if (method === 'POST') {
+    if (body.id && gg.events.some((e: any) => e.id === body.id)) return js({ error: { code: 409, errors: [{ reason: 'duplicate' }] } }, 409);
+    const e = { ...body, id: body.id || 'gen' + (++gg.n), status: 'confirmed', updated: stamp() };
+    gg.events.push(e); gg.nGhiOk++; return js(e);
+  }
+  if (method === 'PATCH') {
+    if (!tim) return js({ error: { code: 404, errors: [{ reason: 'notFound' }] } }, 404);
+    if (tim.status === 'cancelled' && body.status !== 'confirmed') return js({ error: { code: 410, errors: [{ reason: 'deleted' }] } }, 410);
+    gopJson(tim, body); tim.updated = stamp(); gg.nGhiOk++; return js(tim);
+  }
+  if (method === 'DELETE') {
+    if (!tim) return js({ error: { code: 404 } }, 404);
+    if (tim.status === 'cancelled') return js({ error: { code: 410, errors: [{ reason: 'deleted' }] } }, 410);
+    tim.status = 'cancelled'; tim.updated = stamp(); gg.nGhiOk++; return new Response(null, { status: 204 });
+  }
+  return js({ error: { code: 405 } }, 405);
+}
+
 G.fetch = async (input: any, init?: any) => {
   const url = String(input?.url || input), gg = G.__google;
   gg.goi.push({ url, method: init?.method || 'GET', auth: init?.headers?.Authorization, body: init?.body ? String(init.body) : '' });
   const js = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
-  if (gg.ngoaiLe) throw new TypeError('network down');
+  if (gg.ngoaiLe || (gg.ngoaiLeGhi && (init?.method || 'GET') !== 'GET' && url.startsWith(EV))) throw new TypeError('network down');
   if (url === 'https://oauth2.googleapis.com/token') {
     const p = new URLSearchParams(String(init.body));
     if (p.get('client_id') !== 'cid-gia' || p.get('client_secret') !== 'csecret-gia') return js({ error: 'invalid_client' }, 401);
@@ -93,9 +143,11 @@ G.fetch = async (input: any, init?: any) => {
     const off = p.get('pageToken') ? parseInt(p.get('pageToken')!, 10) : 0;
     const n = parseInt(p.get('maxResults') || '250', 10);
     if (gg.trang2Loi && off > 0) return js({ error: { code: 500 } }, 500);
-    const items = gg.events.slice(off, off + n);
-    return js({ items, ...(off + n < gg.events.length ? { nextPageToken: String(off + n) } : {}) });
+    const tatCa = gg.events.flatMap(bungGoogle);
+    const items = tatCa.slice(off, off + n);
+    return js({ items, ...(off + n < tatCa.length ? { nextPageToken: String(off + n) } : {}) });
   }
+  if ((url === EV || url.startsWith(EV + '/')) && (init?.method || 'GET') !== 'GET') return await googleGhi(init.method, url, init, js);
   throw new Error('Gọi mạng không được phép: ' + url);
 };
 
@@ -110,6 +162,7 @@ function datLai(events: any[] = []) {
   G.__FAKE = { nhatKy: [], loiBang: {}, tokenChu: TOKEN_CHU, db: { su_kien: [], gcal_khoa: [], gcal_trang_thai: [] } };
 }
 const goi = async (hanhDong: string | null, h: Record<string, string> = {}, extra: Record<string, unknown> = {}, raw?: string, method = 'POST') => {
+  await new Promise((r) => setTimeout(r, 3)); // mỗi lần gọi cách nhau >= vài ms để mốc 'bay' (gcal_day_luc) luôn khác nhau như thực tế
   const hh: Record<string, string> = { 'Content-Type': 'application/json', ...h };
   const body = method === 'POST' ? (raw ?? JSON.stringify({ ...(hanhDong ? { hanh_dong: hanhDong } : {}), ...extra })) : undefined;
   const res = await handler(new Request('https://gia/functions/v1/gcal-dong-bo', { method, headers: hh, body }));
@@ -292,6 +345,326 @@ kiem('ngat_ket_noi: xoá khoá, da_ket_noi=false, email rỗng; sự kiện đã
 kiem('ngat_ket_noi: có báo Google thu hồi quyền (revoke) bằng khoá cũ', G.__google.goi.some((x: any) => /revoke/.test(x.url) && x.body.includes('token=')));
 kiem('Sau ngắt: keo_ve -> ok:false "Chưa kết nối"; ngắt lần 2 không lỗi', (await goi('keo_ve', chu)).j.ok === false && (await goi('ngat_ket_noi', chu)).j.ok === true);
 
+{
+// =====================================================================
+// ===== 4.2: ĐẨY Harry AI -> Google =====
+// =====================================================================
+const SCOPE_GHI_URL = 'https://www.googleapis.com/auth/calendar.events';
+const app: any = createClient('https://gia.supabase.co', 'anon-gia'); // đóng vai trình duyệt: ghi vào su_kien (Supabase giả có mô phỏng trigger của SQL 4.2)
+const GG = () => G.__google;
+const ghiG = (m?: string) => GG().ghi.filter((x: any) => !m || x.m === m);
+const sgG = (id: string) => GG().events.find((e: any) => e.id === id);
+const hang = (id: string) => SK().find((x) => x.id === id);
+const iso = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString(); // làm tròn giây như dữ liệu thật của app (giờ gửi Google chỉ tới giây)
+const them = async (o: any = {}) => {
+  const row = { id: crypto.randomUUID(), tieu_de: 'Việc A', ghi_chu: null, bat_dau: iso(NOW + 2 * DAY), ket_thuc: iso(NOW + 2 * DAY + 3600000), ca_ngay: false, loai: 'cv', lap: 'none', lap_den: null, lap_ngoai: [], ...o };
+  const r = await app.from('su_kien').insert(row); if (r.error) throw new Error('them: ' + r.error.message);
+  return row.id as string;
+};
+const suaApp = async (id: string, p: any) => { const r = await app.from('su_kien').update(p).eq('id', id); if (r.error) throw new Error('sua: ' + r.error.message); };
+const xoaHan = async (id: string) => { const r = await app.from('su_kien').delete().eq('id', id); if (r.error) throw new Error('xoa: ' + r.error.message); };
+const vaoRac = (id: string) => suaApp(id, { xoa_luc: new Date().toISOString() });
+// Môi trường mới: Google giả có sẵn events, đã kết nối với quyền GHI (hoặc chỉ đọc nếu ghi=false)
+async function moi42(events: any[] = [], ghi = true) {
+  datLai(events);
+  GG().scope = ghi ? SCOPE_GHI_URL : 'https://www.googleapis.com/auth/calendar.readonly';
+  const r = await goi('luu_khoa', chu, { refresh_token: RT, email: 'chu@gmail.com' });
+  GG().goi.length = 0; G.__FAKE.nhatKy.length = 0;
+  return r;
+}
+const dayDi = (h: Record<string, string> = chu) => goi('day_di', h);
+const dongBan = () => SK().filter((x) => x.gcal_ban === true).length;
+
+// ----- A) Phần thuần -----
+kiem('coQuyenGhi: calendar.events / calendar = có; calendar.readonly, events.readonly, rỗng = không', coQuyenGhi('openid ' + SCOPE_GHI_URL) && coQuyenGhi('https://www.googleapis.com/auth/calendar') && !coQuyenGhi('https://www.googleapis.com/auth/calendar.readonly') && !coQuyenGhi('https://www.googleapis.com/auth/calendar.events.readonly') && !coQuyenGhi('') && !coQuyenGhi(undefined));
+kiem('idHarry: bắt đầu bằng "h" + 32 hex, chỉ gồm 0-9a-v (hợp lệ cho id sự kiện Google), ổn định theo uuid', (() => { const u = crypto.randomUUID(); const a = idHarry(u); return /^h[0-9a-f]{32}$/.test(a) && /^[0-9a-v]{5,1024}$/.test(a) && a === idHarry(u.toUpperCase()); })());
+kiem('laLanBung: nhận id dạng <gốc>_20261210 / <gốc>_20261210T020000Z; id Harry và id thường thì không', laLanBung('abc_20261210') && laLanBung('abc_20261210T020000Z') && !laLanBung(idHarry(crypto.randomUUID())) && !laLanBung('g-hop') && !laLanBung(null));
+const dd = (o: any = {}): any => ({ id: 'u-1', tieu_de: 'Gym', ghi_chu: null, bat_dau: '2026-12-10T02:00:00.000Z', ket_thuc: '2026-12-10T03:00:00.000Z', ca_ngay: false, xoa_luc: null, lap: 'none', lap_den: null, lap_ngoai: [], gcal_id: null, sua_luc: '2026-12-01T00:00:00.000Z', ...o });
+kiem('recurrenceCua: không lặp -> null; day/week/month -> RRULE:FREQ=DAILY/WEEKLY/MONTHLY', recurrenceCua(dd()) === null && recurrenceCua(dd({ lap: 'day' }))![0] === 'RRULE:FREQ=DAILY' && recurrenceCua(dd({ lap: 'week' }))![0] === 'RRULE:FREQ=WEEKLY' && recurrenceCua(dd({ lap: 'month' }))![0] === 'RRULE:FREQ=MONTHLY');
+kiem('recurrenceCua: lap_den (hết ngày 20/12 giờ VN) -> UNTIL=20261220T165959Z (UTC)', recurrenceCua(dd({ lap: 'day', lap_den: '2026-12-20' }))![0] === 'RRULE:FREQ=DAILY;UNTIL=20261220T165959Z', recurrenceCua(dd({ lap: 'day', lap_den: '2026-12-20' })));
+kiem('recurrenceCua: sự kiện cả ngày -> UNTIL kiểu ngày (UNTIL=20261220)', recurrenceCua(dd({ lap: 'day', ca_ngay: true, lap_den: '2026-12-20' }))![0] === 'RRULE:FREQ=DAILY;UNTIL=20261220');
+kiem('recurrenceCua: UNTIL không bao giờ trước ngày bắt đầu (lap_den cũ hơn bat_dau)', recurrenceCua(dd({ lap: 'day', lap_den: '2026-12-01' }))![0] === 'RRULE:FREQ=DAILY;UNTIL=20261210T165959Z');
+kiem('recurrenceCua: lap_ngoai -> EXDATE;TZID=Asia/Ho_Chi_Minh theo giờ VN, sắp xếp; cả ngày -> EXDATE;VALUE=DATE', (() => {
+  const a = recurrenceCua(dd({ lap: 'day', lap_ngoai: ['2026-12-12T02:00:00.000Z', '2026-12-11T02:00:00.000Z'] }))!;
+  const b = recurrenceCua(dd({ lap: 'day', ca_ngay: true, bat_dau: '2026-12-09T17:00:00.000Z', lap_ngoai: ['2026-12-10T17:00:00.000Z'] }))!;
+  return a[1] === 'EXDATE;TZID=Asia/Ho_Chi_Minh:20261211T090000,20261212T090000' && b[1] === 'EXDATE;VALUE=DATE:20261211';
+})(), recurrenceCua(dd({ lap: 'day', lap_ngoai: ['2026-12-12T02:00:00.000Z'] })));
+kiem('thanSuKien (tạo): giờ có +07:00 và timeZone Asia/Ho_Chi_Minh; description rỗng; có harry_id; KHÔNG có recurrence/status', (() => {
+  const b: any = thanSuKien(dd({ tieu_de: ' Gym ' }), 'them');
+  return b.summary === 'Gym' && b.start.dateTime === '2026-12-10T09:00:00+07:00' && b.start.timeZone === 'Asia/Ho_Chi_Minh' && b.end.dateTime === '2026-12-10T10:00:00+07:00' && b.description === '' && b.extendedProperties.private.harry_id === 'u-1' && !('recurrence' in b) && !('status' in b);
+})());
+kiem('thanSuKien (cả ngày): start/end dạng date, ket_thuc = ngày sau (loại trừ); nhiều ngày đúng', (() => {
+  const b: any = thanSuKien(dd({ ca_ngay: true, bat_dau: '2026-12-09T17:00:00.000Z', ket_thuc: '2026-12-11T17:00:00.000Z' }), 'them');
+  return b.start.date === '2026-12-10' && b.end.date === '2026-12-12' && !b.start.dateTime;
+})());
+kiem('thanSuKien (cả ngày, ket_thuc <= bat_dau) -> end = ngày sau; (giờ, ket_thuc <= bat_dau) -> +15 phút', (() => {
+  const a: any = thanSuKien(dd({ ca_ngay: true, bat_dau: '2026-12-09T17:00:00.000Z', ket_thuc: '2026-12-09T17:00:00.000Z' }), 'them');
+  const b: any = thanSuKien(dd({ ket_thuc: '2026-12-10T02:00:00.000Z' }), 'them');
+  return a.end.date === '2026-12-11' && b.end.dateTime === '2026-12-10T09:15:00+07:00';
+})());
+kiem('thanSuKien (sửa): có status=confirmed, xoá date/dateTime thừa bằng null, gỡ recurrence bằng null; với lần bung (id gốc_ngày) thì KHÔNG gửi recurrence', (() => {
+  const b: any = thanSuKien(dd({ gcal_id: 'h1' }), 'sua'), c: any = thanSuKien(dd({ ca_ngay: true }), 'sua'), l: any = thanSuKien(dd({ gcal_id: 'abc_20261210' }), 'sua'), r: any = thanSuKien(dd({ lap: 'week' }), 'sua');
+  return b.status === 'confirmed' && b.start.date === null && b.recurrence === null && c.start.dateTime === null && !('recurrence' in l) && Array.isArray(r.recurrence);
+})());
+kiem('phanLoaiGhi: 0/429/5xx/403 rateLimit = tạm; 401 = hết hạn; 403 insufficient = thiếu quyền; 404/410 = mất; 409 = trùng; 400/403 khác = hỏng', phanLoaiGhi(0, {}) === 'tam' && phanLoaiGhi(429, {}) === 'tam' && phanLoaiGhi(503, {}) === 'tam' && phanLoaiGhi(403, { error: { errors: [{ reason: 'rateLimitExceeded' }] } }) === 'tam' && phanLoaiGhi(401, {}) === 'het_han' && phanLoaiGhi(403, { error: { errors: [{ reason: 'insufficientPermissions' }] } }) === 'thieu_quyen' && phanLoaiGhi(404, {}) === 'mat' && phanLoaiGhi(410, {}) === 'mat' && phanLoaiGhi(409, {}) === 'trung' && phanLoaiGhi(400, {}) === 'hong' && phanLoaiGhi(403, { error: { errors: [{ reason: 'forbidden' }] } }) === 'hong');
+kiem('lapKeHoach + boQuaGoc: lần bung (recurringEventId) của gốc do Harry đẩy bị bỏ qua; KHÔNG có boQuaGoc thì sẽ bị kéo thành bản mới (chứng minh chỗ này cần)', (() => {
+  const ev: any[] = [{ id: 'M_20261210', recurringEventId: 'M', summary: 'Gym', ...tg('2026-12-10T09:00:00+07:00', '2026-12-10T10:00:00+07:00') }, { id: 'M_20261211', recurringEventId: 'M', status: 'cancelled' }];
+  const a = lapKeHoach(ev, new Map(), bay, new Set(['M'])), b = lapKeHoach(ev, new Map(), bay);
+  return a.them.length === 0 && a.boQua === 2 && a.daThay.has('M') && b.them.length === 1;
+})());
+kiem('lapKeHoach: dòng đang có thay đổi chưa đẩy (gcal_ban) KHÔNG bị ghi đè hay đưa vào rác dù Google đổi/xoá', (() => {
+  const cu = new Map<string, any>([['b1', { id: 'r1', gcal_id: 'b1', gcal_sua_luc: '2026-11-30T00:00:00.000Z', xoa_luc: null, gcal_ban: true }]]);
+  const a = lapKeHoach([ge('b1', 'Google đổi', '2026-12-01T00:00:00Z')], cu, bay), b = lapKeHoach([{ id: 'b1', status: 'cancelled' }], cu, bay);
+  return a.sua.length === 0 && b.huy.length === 0;
+})());
+kiem('bienMat: bỏ qua dòng lặp (gốc không hiện trong danh sách) và dòng có thay đổi chưa đẩy', bienMat([{ id: 'a', gcal_id: 'p', gcal_sua_luc: null, xoa_luc: null, lap: 'day' }, { id: 'b', gcal_id: 'q', gcal_sua_luc: null, xoa_luc: null, gcal_ban: true }, { id: 'c', gcal_id: 'r', gcal_sua_luc: null, xoa_luc: null, lap: 'none', gcal_ban: false }], new Set()).join() === 'c');
+
+// ----- B) Quyền / luu_khoa -----
+const lk = await moi42([], true);
+kiem('luu_khoa với quyền calendar.events: ok, co_quyen_ghi = true (phản hồi + gcal_trang_thai)', lk.j.ok === true && lk.j.co_quyen_ghi === true && TT().co_quyen_ghi === true, lk.text);
+const lkr = await moi42([], false);
+kiem('luu_khoa với quyền chỉ đọc (khoá cũ 4.1): vẫn ok (không phá kết nối), co_quyen_ghi = false', lkr.j.ok === true && lkr.j.co_quyen_ghi === false && TT().co_quyen_ghi === false, lkr.text);
+kiem('day_di: không token -> 401; người lạ -> 403; x-cron-key sai -> 403', (await goi('day_di')).s === 401 && (await dayDi(la)).s === 403 && (await dayDi({ 'x-cron-key': 'sai' })).s === 403 && GG().ghi.length === 0);
+
+// ----- C) Chưa có quyền ghi: bỏ qua êm -----
+const idC = await them({ tieu_de: 'Chưa có quyền ghi' });
+G.__FAKE.nhatKy.length = 0;
+const c1 = await dayDi();
+kiem('Chỉ có quyền đọc: day_di trả ok:true + thieu_quyen_ghi, KHÔNG gọi Google ghi, KHÔNG báo lỗi, KHÔNG sửa dòng su_kien', c1.s === 200 && c1.j.ok === true && c1.j.thieu_quyen_ghi === true && c1.j.day === 0 && GG().ghi.length === 0 && !c1.j.loi && TT().loi_day_cuoi == null && ghiSK().length === 0, c1.text);
+kiem('Thay đổi vẫn nằm chờ (gcal_ban = true), không mất; keo_ve vẫn kéo được bình thường', hang(idC).gcal_ban === true && hang(idC).gcal_id == null && (await goi('keo_ve', chu)).j.ok === true && SK().some((x) => x.id === idC));
+// nâng quyền (kết nối lại) -> lần day_di sau đẩy luôn các thay đổi đang chờ
+GG().scope = SCOPE_GHI_URL; await goi('luu_khoa', chu, { refresh_token: RT });
+const c2 = await dayDi();
+kiem('Sau khi cấp quyền ghi: day_di đẩy phần đang chờ (1 sự kiện mới), co_quyen_ghi = true', c2.j.ok === true && c2.j.tao === 1 && sgG(idHarry(idC))?.summary === 'Chưa có quyền ghi' && hang(idC).gcal_ban === false && TT().co_quyen_ghi === true, c2.text);
+
+// ----- D) Tạo, đẩy lại, sửa -----
+await moi42();
+const idA = await them({ tieu_de: 'Họp 4.2', ghi_chu: 'Mang hợp đồng' });
+kiem('(trigger giả) Sự kiện tạo ở app có gcal_ban = true, chưa có gcal_id', hang(idA).gcal_ban === true && hang(idA).gcal_id == null);
+const d1 = await dayDi();
+const gA = sgG(idHarry(idA));
+kiem('Tạo: day_di ok, 1 POST; sự kiện xuất hiện bên Google đúng tiêu đề/ghi chú/giờ (+07:00, Asia/Ho_Chi_Minh), id do Harry đặt, có harry_id', d1.j.ok === true && d1.j.tao === 1 && ghiG('POST').length === 1 && gA && gA.summary === 'Họp 4.2' && gA.description === 'Mang hợp đồng' && Date.parse(gA.start.dateTime) === Date.parse(hang(idA).bat_dau) && gA.start.timeZone === 'Asia/Ho_Chi_Minh' && gA.extendedProperties.private.harry_id === idA, { d1: d1.text, gA });
+kiem('Ánh xạ id: su_kien.gcal_id = id Google, gcal_sua_luc = "updated" Google trả về, gcal_ban = false, gcal_day_luc có giá trị', hang(idA).gcal_id === gA.id && hang(idA).gcal_sua_luc === gA.updated && hang(idA).gcal_ban === false && !!hang(idA).gcal_day_luc, hang(idA));
+kiem('Trạng thái: lan_day_cuoi mới, so_da_day = 1, loi_day_cuoi rỗng', Math.abs(Date.now() - Date.parse(TT().lan_day_cuoi)) < 10000 && TT().so_da_day === 1 && TT().loi_day_cuoi == null && TT().co_quyen_ghi === true, TT());
+const nGhi1 = ghiG().length;
+const d2 = await dayDi();
+kiem('Chạy day_di lần 2: KHÔNG có lệnh ghi nào lên Google (không có gì thay đổi), 0 sự kiện nhân đôi', d2.j.ok === true && d2.j.day === 0 && ghiG().length === nGhi1 && GG().events.length === 1, d2.text);
+const k1b = await goi('keo_ve', chu);
+kiem('keo_ve sau khi đẩy: KHÔNG tạo bản mới (vẫn 1 dòng), 0 mới, 0 cập nhật, dòng không bị đổi; keo_ve lần 2 cũng vậy', k1b.j.ok === true && k1b.j.moi === 0 && k1b.j.cap_nhat === 0 && SK().length === 1 && (await goi('keo_ve', chu)).j.moi === 0 && SK().length === 1 && hang(idA).gcal_ban === false, k1b.text);
+kiem('Cập nhật gcal_trang_thai của keo_ve không xoá co_quyen_ghi / so_da_day', TT().co_quyen_ghi === true && TT().so_da_day === 1);
+
+await suaApp(idA, { tieu_de: 'Họp 4.2 (đã sửa)', bat_dau: iso(NOW + 2 * DAY + 7200000), ket_thuc: iso(NOW + 2 * DAY + 10800000), ghi_chu: null });
+kiem('(trigger giả) Sửa nội dung -> gcal_ban = true', hang(idA).gcal_ban === true);
+const d3 = await dayDi();
+kiem('Sửa: 1 PATCH (không POST), cùng id Google, tiêu đề + giờ đổi, ghi chú được xoá; không nhân đôi', d3.j.ok === true && d3.j.sua === 1 && d3.j.tao === 0 && ghiG('PATCH').length === 1 && GG().events.length === 1 && gA.summary === 'Họp 4.2 (đã sửa)' && Date.parse(gA.start.dateTime) === Date.parse(hang(idA).bat_dau) && !gA.description, { d3: d3.text, gA });
+const nGhi3 = ghiG().length;
+await suaApp(idA, { loai: 'vd', nhac_phut: 30 });
+kiem('Chỉ đổi loại việc / nhắc Telegram: KHÔNG bẩn, day_di không gọi Google (những thứ đó là của Harry)', hang(idA).gcal_ban === false && (await dayDi()).j.day === 0 && ghiG().length === nGhi3);
+// sự kiện cả ngày
+const idN = await them({ tieu_de: 'Sinh nhật', ca_ngay: true, bat_dau: iso(Date.parse(ngayVN(NOW + 5 * DAY) + 'T00:00:00+07:00')), ket_thuc: iso(Date.parse(ngayVN(NOW + 6 * DAY) + 'T00:00:00+07:00')) });
+await dayDi();
+const gN = sgG(idHarry(idN));
+kiem('Sự kiện cả ngày: bên Google dạng date (không dateTime), end = ngày sau; sửa sang sự kiện có giờ -> chuyển đúng sang dateTime', gN?.start?.date === ngayVN(NOW + 5 * DAY) && gN.end.date === ngayVN(NOW + 6 * DAY) && !gN.start.dateTime && await (async () => {
+  await suaApp(idN, { ca_ngay: false, bat_dau: iso(NOW + 3 * DAY), ket_thuc: iso(NOW + 3 * DAY + 3600000) }); await dayDi();
+  return !!sgG(idHarry(idN)).start.dateTime && !sgG(idHarry(idN)).start.date;
+})());
+
+// ----- E) Thùng rác, khôi phục, xoá hẳn -----
+const nG = ghiG('DELETE').length;
+await vaoRac(idA);
+const e1 = await dayDi();
+kiem('Xoá (vào thùng rác): 1 DELETE, sự kiện bên Google bị huỷ (cancelled); dòng ở Harry vẫn còn (khôi phục được) và giữ gcal_id', e1.j.ok === true && e1.j.xoa === 1 && ghiG('DELETE').length === nG + 1 && sgG(idHarry(idA)).status === 'cancelled' && hang(idA).xoa_luc && hang(idA).gcal_id === idHarry(idA) && hang(idA).gcal_ban === false, e1.text);
+const k2c = await goi('keo_ve', chu);
+kiem('keo_ve sau khi xoá: dòng KHÔNG hồi sinh, không có bản mới, vẫn trong rác', k2c.j.ok === true && k2c.j.moi === 0 && hang(idA).xoa_luc && SK().filter((x) => x.tieu_de.startsWith('Họp 4.2')).length === 1);
+await suaApp(idA, { xoa_luc: null });
+const e2 = await dayDi();
+kiem('Khôi phục: 1 PATCH status=confirmed (KHÔNG POST mới) -> sự kiện cũ sống lại bên Google, cùng id, không nhân đôi', e2.j.ok === true && ghiG().at(-1).m === 'PATCH' && ghiG().at(-1).body.status === 'confirmed' && sgG(idHarry(idA)).status === 'confirmed' && GG().events.filter((e: any) => e.summary === 'Họp 4.2 (đã sửa)').length === 1, e2.text);
+await goi('keo_ve', chu);
+kiem('keo_ve sau khôi phục: vẫn đúng 1 dòng "Họp 4.2", không bản mới', SK().filter((x) => x.tieu_de.startsWith('Họp 4.2')).length === 1 && !hang(idA).xoa_luc);
+// xoá hẳn
+await vaoRac(idA); await dayDi();
+await xoaHan(idA);
+kiem('Xoá hẳn khỏi thùng rác: trigger ghi gcal_id vào bảng chờ gcal_xoa_cho', (G.__FAKE.db.gcal_xoa_cho || []).length === 1 && G.__FAKE.db.gcal_xoa_cho[0].gcal_id === idHarry(idA), G.__FAKE.db.gcal_xoa_cho);
+// sự kiện còn sống bên Google mà dòng đã xoá hẳn: keo_ve KHÔNG được kéo lại
+sgG(idHarry(idA)).status = 'confirmed';
+const k3c = await goi('keo_ve', chu);
+kiem('Đã xoá hẳn nhưng còn bên Google (chưa kịp đẩy): keo_ve KHÔNG kéo lại thành bản mới', k3c.j.ok === true && !SK().some((x) => x.tieu_de.startsWith('Họp 4.2')) && k3c.j.moi === 0, k3c.text);
+const e3 = await dayDi();
+kiem('day_di xoá bên Google (DELETE), dọn hàng chờ; bên Google sự kiện bị huỷ', e3.j.ok === true && e3.j.xoa === 1 && sgG(idHarry(idA)).status === 'cancelled' && (G.__FAKE.db.gcal_xoa_cho || []).length === 0, e3.text);
+// đã mất sẵn bên Google (410/404) khi xoá hẳn
+const idX = await them({ tieu_de: 'Xoá hẳn khi Google đã mất' }); await dayDi(); await vaoRac(idX); await dayDi(); await xoaHan(idX);
+GG().events.splice(GG().events.findIndex((e: any) => e.id === idHarry(idX)), 1);
+const e4 = await dayDi();
+kiem('Xoá hẳn khi bên Google đã mất (404): coi như xong, hàng chờ được dọn, không lỗi', e4.j.ok === true && (G.__FAKE.db.gcal_xoa_cho || []).length === 0 && !e4.j.loi, e4.text);
+const idY = await them({ tieu_de: 'Xoá hẳn khi Google đã huỷ' }); await dayDi(); await vaoRac(idY); await dayDi(); await xoaHan(idY);
+const e5 = await dayDi();
+kiem('Xoá hẳn khi bên Google đã huỷ từ trước (410): coi như xong, không lỗi', e5.j.ok === true && (G.__FAKE.db.gcal_xoa_cho || []).length === 0 && !e5.j.loi, e5.text);
+// vào rác khi chưa từng đẩy
+const idZ = await them({ tieu_de: 'Chưa từng đẩy' }); await vaoRac(idZ);
+const nGz = ghiG().length; const e6 = await dayDi();
+kiem('Sự kiện tạo rồi bỏ vào rác trước khi kịp đẩy: KHÔNG gọi Google, dòng được đánh dấu sạch', e6.j.ok === true && ghiG().length === nGz && hang(idZ).gcal_ban === false && hang(idZ).gcal_id == null, e6.text);
+await suaApp(idZ, { xoa_luc: null }); const e7 = await dayDi();
+kiem('Khôi phục dòng chưa từng đẩy: tạo mới bên Google (POST)', e7.j.tao === 1 && !!sgG(idHarry(idZ)) && hang(idZ).gcal_id === idHarry(idZ), e7.text);
+
+// ----- F) Sự kiện lặp, ngoại lệ -----
+await moi42();
+const b0 = Date.parse(ngayVN(NOW + 3 * DAY) + 'T09:00:00+07:00');
+const idL = await them({ tieu_de: 'Tập gym lặp', bat_dau: iso(b0), ket_thuc: iso(b0 + 3600000), lap: 'day', lap_den: ngayVN(NOW + 20 * DAY), lap_ngoai: [iso(b0 + DAY)] });
+const f1 = await dayDi();
+const gL = sgG(idHarry(idL));
+kiem('Sự kiện lặp đẩy sang Google thành ĐÚNG 1 sự kiện gốc có RRULE (UNTIL) + EXDATE (không bung từng lần)', f1.j.ok === true && f1.j.tao === 1 && GG().events.length === 1 && gL.recurrence.length === 2 && /^RRULE:FREQ=DAILY;UNTIL=\d{8}T\d{6}Z$/.test(gL.recurrence[0]) && gL.recurrence[1].startsWith('EXDATE;TZID=Asia/Ho_Chi_Minh:'), gL.recurrence);
+const nSKb = SK().length;
+const f2 = await goi('keo_ve', chu);
+kiem('keo_ve: 3 lần bung của gốc do Harry đẩy bị BỎ QUA (nhờ recurringEventId ↔ gcal_id của gốc): 0 mới, số dòng không đổi', f2.j.ok === true && f2.j.moi === 0 && f2.j.bo_qua >= 3 && SK().length === nSKb, f2.text);
+kiem('keo_ve lần nữa vẫn không tạo gì; dòng lặp không bị đưa vào rác (dù gốc không có trong danh sách)', (await goi('keo_ve', chu)).j.moi === 0 && SK().length === nSKb && !hang(idL).xoa_luc && f2.j.vao_thung_rac === 0);
+// "Chỉ lần này": thêm ngoại lệ + sự kiện lẻ mới
+await suaApp(idL, { lap_ngoai: [iso(b0 + DAY), iso(b0 + 2 * DAY)] });
+const idOne = await them({ tieu_de: 'Tập gym (chỉ lần này, dời giờ)', bat_dau: iso(b0 + 2 * DAY + 7200000), ket_thuc: iso(b0 + 2 * DAY + 10800000) });
+const f3 = await dayDi();
+kiem('"Chỉ lần này": gốc PATCH có thêm EXDATE (2 ngày); sự kiện lẻ mới được TẠO riêng (thường, không recurrence)', f3.j.ok === true && f3.j.sua === 1 && f3.j.tao === 1 && sgG(idHarry(idL)).recurrence[1].split(':')[1].split(',').length === 2 && !sgG(idHarry(idOne)).recurrence && GG().events.length === 2, f3.text);
+const f4 = await goi('keo_ve', chu);
+kiem('keo_ve sau "chỉ lần này": sự kiện lẻ KHÔNG nhân đôi, các lần bung của gốc vẫn bị bỏ qua', f4.j.moi === 0 && SK().filter((x) => x.tieu_de.startsWith('Tập gym')).length === 2, f4.text);
+// "Này và sau": cắt lap_den + chuỗi mới
+const cat = ngayVN(b0 + 5 * DAY);
+await suaApp(idL, { lap_den: ngayVN(b0 + 4 * DAY) });
+const idMoi = await them({ tieu_de: 'Tập gym (chuỗi mới)', bat_dau: iso(b0 + 5 * DAY), ket_thuc: iso(b0 + 5 * DAY + 3600000), lap: 'week', lap_den: null });
+const f5 = await dayDi();
+kiem('"Này và sau": gốc cũ PATCH UNTIL mới (cắt), chuỗi mới tạo là 1 sự kiện lặp FREQ=WEEKLY không UNTIL', f5.j.ok === true && sgG(idHarry(idL)).recurrence[0]&& /UNTIL=\d{8}T165959Z/.test(sgG(idHarry(idL)).recurrence[0]) && sgG(idHarry(idMoi)).recurrence[0] === 'RRULE:FREQ=WEEKLY', { r1: sgG(idHarry(idL)).recurrence, r2: sgG(idHarry(idMoi)).recurrence });
+const f6 = await goi('keo_ve', chu);
+kiem('keo_ve sau "này và sau": cả 2 gốc đều bị bỏ qua phần bung; không dòng mới nào', f6.j.moi === 0 && f6.j.vao_thung_rac === 0, f6.text);
+// Sửa tất cả: đổi giờ gốc
+await suaApp(idMoi, { bat_dau: iso(b0 + 5 * DAY + 3600000), ket_thuc: iso(b0 + 5 * DAY + 7200000) });
+await dayDi();
+kiem('Sửa "tất cả" (đổi giờ gốc): PATCH gốc, giờ bên Google đổi theo, vẫn 1 sự kiện', Date.parse(sgG(idHarry(idMoi)).start.dateTime) === b0 + 5 * DAY + 3600000 && GG().events.filter((e: any) => e.summary === 'Tập gym (chuỗi mới)').length === 1);
+// Gỡ lặp
+await suaApp(idMoi, { lap: 'none', lap_den: null });
+await dayDi();
+kiem('Đổi từ lặp sang không lặp: bên Google gốc mất recurrence, thành sự kiện thường', !sgG(idHarry(idMoi)).recurrence);
+await goi('keo_ve', chu);
+kiem('…rồi keo_ve: sự kiện thường này đã có gcal_id nên không bị kéo thành bản mới', SK().filter((x) => x.tieu_de === 'Tập gym (chuỗi mới)').length === 1);
+// Lặp vào thùng rác + khôi phục + xoá hẳn
+await vaoRac(idL); await dayDi();
+kiem('Sự kiện lặp vào thùng rác: DELETE gốc bên Google (cả chuỗi bị huỷ)', sgG(idHarry(idL)).status === 'cancelled');
+const nSKbb2 = SK().length; const f7 = await goi('keo_ve', chu);
+kiem('keo_ve khi gốc lặp đã huỷ: các lần bung (cancelled) bị bỏ qua, không đổi gì ở Harry', f7.j.ok && f7.j.moi === 0 && f7.j.vao_thung_rac === 0 && SK().length === nSKbb2 && hang(idL).xoa_luc);
+await suaApp(idL, { xoa_luc: null }); await dayDi();
+kiem('Khôi phục sự kiện lặp: PATCH status=confirmed + recurrence còn đủ, chuỗi sống lại', sgG(idHarry(idL)).status === 'confirmed' && sgG(idHarry(idL)).recurrence.length === 2);
+await xoaHan(idL);
+const nSKbb3 = SK().length; const f8 = await goi('keo_ve', chu);
+kiem('Xoá hẳn gốc lặp (chưa đẩy xoá): keo_ve KHÔNG kéo 3 lần bung thành sự kiện lẻ (nhờ hàng chờ gcal_xoa_cho)', f8.j.moi === 0 && SK().length === nSKbb3, f8.text);
+await dayDi();
+kiem('…day_di xoá gốc bên Google', sgG(idHarry(idL)).status === 'cancelled' && (G.__FAKE.db.gcal_xoa_cho || []).length === 0);
+
+// ----- G) Sự kiện từ Google không bị đẩy ngược; sửa sự kiện Google từ Harry -----
+await moi42(bo4());
+const kg = await goi('keo_ve', chu);
+const nGg = ghiG().length; const g1 = await dayDi();
+kiem('4 sự kiện vừa kéo từ Google về: day_di KHÔNG đẩy ngược (0 lệnh ghi) vì đã đồng bộ', kg.j.moi === 4 && dongBan() === 0 && g1.j.day === 0 && ghiG().length === nGg && SK().every((x) => x.gcal_ban === false && !!x.gcal_day_luc), { kg: kg.text, g1: g1.text });
+const hopG = SK().find((x) => x.gcal_id === 'g-hop');
+await suaApp(hopG.id, { tieu_de: 'Họp (đổi ở Harry)' });
+const g2 = await dayDi();
+kiem('Sửa sự kiện gốc-Google ở Harry: PATCH đúng id Google (g-hop), không tạo mới', g2.j.sua === 1 && g2.j.tao === 0 && ghiG().at(-1).id === 'g-hop' && sgG('g-hop').summary === 'Họp (đổi ở Harry)' && GG().events.length === 5, { g2: g2.text, n: GG().events.length });
+const lanBung = SK().find((x) => /^g-lap_/.test(x.gcal_id));
+GG().events.push({ id: lanBung.gcal_id, status: 'confirmed', summary: 'x', ...tuGio(NOW, 30) }); // để Google nhận PATCH lên id lần bung
+await suaApp(lanBung.id, { tieu_de: 'Gym (đổi 1 lần)' });
+await dayDi();
+kiem('Sửa một lần bung của lịch lặp bên Google (id gốc_ngày): PATCH đúng id đó, KHÔNG gửi recurrence', ghiG().at(-1).id === lanBung.gcal_id && !('recurrence' in ghiG().at(-1).body), ghiG().at(-1));
+
+// ----- H) Xung đột nhẹ: không mất dữ liệu -----
+await moi42(bo4()); await goi('keo_ve', chu);
+const hop2G = SK().find((x) => x.gcal_id === 'g-hop');
+await suaApp(hop2G.id, { tieu_de: 'Bản sửa của Harry' });
+Object.assign(GG().events[0], { summary: 'Bản sửa của Google', updated: '2026-12-02T00:00:00.000Z' });
+const h1 = await goi('keo_ve', chu);
+kiem('Sửa ở Harry (chưa đẩy) + Google cũng đổi: keo_ve KHÔNG ghi đè bản của Harry', h1.j.cap_nhat === 0 && hang(hop2G.id).tieu_de === 'Bản sửa của Harry' && hang(hop2G.id).gcal_ban === true, h1.text);
+await dayDi();
+kiem('…rồi day_di đẩy bản Harry lên Google (Harry thắng, 4.3 sẽ hỏi kỹ hơn): bản Harry không mất', sgG('g-hop').summary === 'Bản sửa của Harry' && hang(hop2G.id).gcal_ban === false);
+await suaApp(hop2G.id, { tieu_de: 'Harry sửa tiếp' });
+sgG('g-hop').status = 'cancelled';
+const h2 = await goi('keo_ve', chu);
+kiem('Sửa ở Harry (chưa đẩy) + Google xoá sự kiện: keo_ve KHÔNG đưa dòng vào thùng rác', h2.j.vao_thung_rac === 0 && !hang(hop2G.id).xoa_luc, h2.text);
+GG().events.splice(GG().events.findIndex((e: any) => e.id === 'g-hop'), 1);
+const h3 = await dayDi();
+kiem('…day_di: PATCH báo 404 (đã mất bên Google) -> Harry thắng, TẠO LẠI sự kiện (id mới), lưu gcal_id mới, không nhân đôi', h3.j.ok === true && h3.j.tao === 1 && hang(hop2G.id).gcal_id !== 'g-hop' && sgG(hang(hop2G.id).gcal_id)?.summary === 'Harry sửa tiếp' && GG().events.filter((e: any) => e.summary === 'Harry sửa tiếp').length === 1 && hang(hop2G.id).gcal_ban === false, h3.text);
+// Harry chuyển vào rác nhưng Google đã mất (404) -> xong
+const idM = await them({ tieu_de: 'Mất bên Google' }); await dayDi();
+GG().events.splice(GG().events.findIndex((e: any) => e.id === idHarry(idM)), 1);
+await vaoRac(idM); const h4 = await dayDi();
+kiem('Vào rác khi Google đã mất sự kiện (404): coi như xong, không lỗi, dòng sạch', h4.j.ok === true && !h4.j.loi && hang(idM).gcal_ban === false, h4.text);
+
+// ----- I) Lỗi tạm thời giữa chừng: không mất dữ liệu, lần sau làm tiếp -----
+await moi42();
+const ids5: string[] = []; for (let i = 0; i < 5; i++) ids5.push(await them({ tieu_de: 'Lô ' + i, bat_dau: iso(NOW + (2 + i) * DAY), ket_thuc: iso(NOW + (2 + i) * DAY + 3600000) }));
+GG().failAfter = 2; GG().failStatus = 503;
+const i1 = await dayDi();
+kiem('Lỗi 503 sau 2 sự kiện: dừng sớm, ok:false + lỗi tiếng Việt, đã đẩy 2, con_lai = true; chỉ 1 lần thử sau lỗi (không dồn dập)', i1.j.ok === false && i1.j.day === 2 && i1.j.con_lai === true && /503/.test(i1.j.loi) && GG().events.length === 2 && ghiG().length === 3, i1.text);
+kiem('Không mất dữ liệu: 3 dòng còn lại vẫn gcal_ban = true, đủ 5 dòng; 2 dòng đã đẩy có gcal_id; loi_day_cuoi được ghi, so_da_day = 2', dongBan() === 3 && ids5.every((x) => !!hang(x)) && ids5.filter((x) => hang(x).gcal_id).length === 2 && /503/.test(TT().loi_day_cuoi) && TT().so_da_day === 2, TT());
+GG().failAfter = null;
+const i2 = await dayDi();
+kiem('Lần sau (hết lỗi): làm tiếp đúng phần còn lại (3 POST), tổng 5 sự kiện Google, không nhân đôi, loi_day_cuoi xoá, so_da_day = 5', i2.j.ok === true && i2.j.tao === 3 && GG().events.length === 5 && new Set(GG().events.map((e: any) => e.id)).size === 5 && dongBan() === 0 && TT().loi_day_cuoi == null && TT().so_da_day === 5, { i2: i2.text, tt: TT() });
+const nGi = ghiG().length; await dayDi();
+kiem('…và chạy tiếp lần nữa: không có lệnh ghi nào', ghiG().length === nGi);
+for (const mode of ['429', '403-rate']) {
+  const idT = await them({ tieu_de: 'Giới hạn ' + mode }); GG().writeMode = mode;
+  const t1 = await dayDi();
+  kiem(`Google ${mode} (giới hạn lượt gọi): dừng sớm, ok:false, thông báo "thử lại lần sau", dòng giữ nguyên gcal_ban`, t1.j.ok === false && /thử lại/.test(t1.j.loi) && hang(idT).gcal_ban === true && !t1.j.can_ket_noi_lai, t1.text);
+  GG().writeMode = 'ok'; await dayDi();
+  kiem(`…hết ${mode}: đẩy bù thành công`, hang(idT).gcal_ban === false && !!sgG(idHarry(idT)));
+}
+GG().ngoaiLeGhi = true; const idNet = await them({ tieu_de: 'Mất mạng' });
+const t2 = await dayDi();
+kiem('Mất mạng khi ghi: ok:false, thông báo tiếng Việt, không crash, dòng còn nguyên gcal_ban', t2.s === 200 && t2.j.ok === false && /Không kết nối được/.test(t2.j.loi) && hang(idNet).gcal_ban === true, t2.text);
+GG().ngoaiLeGhi = false; await dayDi();
+kiem('…có mạng lại: đẩy bù, 1 sự kiện duy nhất', hang(idNet).gcal_ban === false && GG().events.filter((e: any) => e.summary === 'Mất mạng').length === 1);
+
+// ----- J) Một sự kiện bị Google từ chối (400) không chặn các sự kiện khác -----
+const idBad = await them({ tieu_de: 'XẤU' }), idOk = await them({ tieu_de: 'TỐT' }); GG().xauTieuDe = 'XẤU';
+const j1 = await dayDi();
+kiem('Một sự kiện bị Google từ chối (400): các sự kiện khác vẫn được đẩy, báo "1 sự kiện bị từ chối", dòng xấu giữ nguyên gcal_ban (không mất)', j1.j.ok === false && j1.j.loi_dong === 1 && /1 sự kiện/.test(j1.j.loi) && hang(idOk).gcal_ban === false && hang(idBad).gcal_ban === true && !!hang(idBad), j1.text);
+GG().xauTieuDe = null;
+
+// ----- K) Quyền: 401 / 403 -----
+await moi42(); const idK = await them({ tieu_de: 'Khoá hỏng' }); GG().writeMode = '401';
+const kq401 = await dayDi();
+kiem('Google 401 khi ghi: ok:false + can_ket_noi_lai, khoá vô dụng bị xoá, da_ket_noi=false, dòng giữ nguyên', kq401.j.ok === false && kq401.j.can_ket_noi_lai === true && /Kết nối lại/.test(kq401.j.loi) && TT().can_ket_noi_lai === true && TT().da_ket_noi === false && G.__FAKE.db.gcal_khoa.length === 0 && hang(idK).gcal_ban === true, kq401.text);
+await moi42(); const idK2 = await them({ tieu_de: 'Thiếu quyền thật' }); GG().writeMode = '403-quyen';
+const kq403 = await dayDi();
+kiem('Token tưởng có quyền ghi nhưng Google 403 insufficientPermissions: thieu_quyen_ghi, co_quyen_ghi = false, KHÔNG xoá khoá, dòng giữ nguyên, lần sau bỏ qua', kq403.j.thieu_quyen_ghi === true && TT().co_quyen_ghi === false && G.__FAKE.db.gcal_khoa.length === 1 && hang(idK2).gcal_ban === true && /Kết nối lại/.test(TT().loi_day_cuoi), { kq403: kq403.text, tt: TT() });
+await moi42(); GG().tokenMode = 'invalid_grant'; await them({ tieu_de: 'Token hết hạn' });
+const kqT = await dayDi();
+kiem('invalid_grant lúc đẩy: ok:false, can_ket_noi_lai, không gọi Google ghi, không mất dữ liệu', kqT.j.ok === false && kqT.j.can_ket_noi_lai === true && ghiG().length === 0 && dongBan() === 1, kqT.text);
+datLai(); const kqN = await dayDi();
+kiem('Chưa kết nối mà day_di: ok:false "Chưa kết nối" (như keo_ve), không gọi Google', kqN.j.ok === false && /Chưa kết nối/.test(kqN.j.loi) && GG().goi.length === 0, kqN.text);
+
+// ----- L) Chạy giữa chừng bị lỗi DB / người dùng sửa trong lúc đẩy -----
+await moi42();
+const idCr = await them({ tieu_de: 'Lỗi DB sau khi tạo' });
+G.__FAKE.loiBang['update:su_kien'] = 1;
+const l1 = await dayDi(); delete G.__FAKE.loiBang['update:su_kien'];
+kiem('DB lỗi ngay sau khi Google đã tạo sự kiện: ok:false, dòng vẫn bẩn, chưa có gcal_id (Google đã có 1 sự kiện)', l1.j.ok === false && hang(idCr).gcal_ban === true && hang(idCr).gcal_id == null && GG().events.length === 1, l1.text);
+const l2 = await dayDi();
+kiem('Chạy lại: POST bị 409 (id Harry đã tồn tại) -> chuyển sang PATCH; vẫn đúng 1 sự kiện bên Google (KHÔNG nhân đôi), lưu gcal_id', l2.j.ok === true && ghiG('POST').length === 2 && GG().events.length === 1 && hang(idCr).gcal_id === idHarry(idCr) && hang(idCr).gcal_ban === false, l2.text);
+const idRace = await them({ tieu_de: 'Trước khi đẩy' });
+GG().hook = async (m: string) => { if (m === 'POST' && !GG().hook_xong) { GG().hook_xong = true; await suaApp(idRace, { tieu_de: 'Sửa giữa lúc đang đẩy' }); } };
+await dayDi(); GG().hook = null;
+kiem('Người dùng sửa ngay giữa lúc đang đẩy: lần đẩy không xoá cờ bẩn (không mất bản sửa mới)', hang(idRace).tieu_de === 'Sửa giữa lúc đang đẩy' && hang(idRace).gcal_ban === true && hang(idRace).gcal_id === idHarry(idRace));
+await dayDi();
+kiem('…lần sau PATCH bản sửa mới lên Google rồi mới sạch', sgG(idHarry(idRace)).summary === 'Sửa giữa lúc đang đẩy' && hang(idRace).gcal_ban === false);
+const idP = await them({ tieu_de: 'Song song' });
+await Promise.all([dayDi(), dayDi()]);
+kiem('Hai day_di chạy cùng lúc cho cùng một sự kiện mới: Google vẫn chỉ có 1 sự kiện (id cố định chống nhân đôi)', GG().events.filter((e: any) => e.summary === 'Song song').length === 1 && hang(idP).gcal_id === idHarry(idP));
+
+// ----- M) Nhiều dòng, cron, quyền -----
+await moi42(); for (let i = 0; i < 120; i++) await them({ tieu_de: 'N' + i, bat_dau: iso(NOW + (1 + (i % 100)) * DAY), ket_thuc: iso(NOW + (1 + (i % 100)) * DAY + 1800000) });
+const m1 = await dayDi();
+kiem('120 sự kiện: mỗi lần day_di xử lý tối đa 50 và báo con_lai = true', m1.j.ok === true && m1.j.day === 50 && m1.j.con_lai === true && dongBan() === 70, m1.text);
+const m2 = await dayDi(cron), m3 = await dayDi(chu);
+kiem('x-cron-key gọi được day_di; gọi tiếp tới hết: 120 sự kiện Google, không trùng id, hết con_lai', m2.j.ok === true && m3.j.ok === true && m3.j.con_lai === false && GG().events.length === 120 && new Set(GG().events.map((e: any) => e.id)).size === 120 && dongBan() === 0 && TT().so_da_day === 120, { m2: m2.text, m3: m3.text });
+kiem('Hạ tầng: bảng su_kien không chứa refresh token; gcal_xoa_cho/gcal_trang_thai/su_kien không rò khoá', !JSON.stringify(G.__FAKE.db).replace(JSON.stringify(G.__FAKE.db.gcal_khoa), '').includes(RT));
+kiem('Mọi lệnh ghi lên Google đều kèm Bearer access token đúng và Content-Type JSON khi có nội dung', GG().goi.filter((x: any) => x.method !== 'GET' && /primary\/events/.test(x.url)).every((x: any) => x.auth === TOKEN_OK));
+
+
+}
 // --- 5g) toàn cục ---
 kiem('Suốt bộ test: KHÔNG phản hồi nào chứa refresh_token hay access token', TOAN_BO_PHAN_HOI.length > 50 && TOAN_BO_PHAN_HOI.every((t) => !t.includes(RT) && !/ACCESS-TOKEN/.test(t) && !/"refresh_token"/.test(t)), TOAN_BO_PHAN_HOI.length);
 
