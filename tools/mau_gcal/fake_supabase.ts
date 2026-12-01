@@ -2,6 +2,7 @@
 // Được nối vào bằng import map (tools/mau_gcal/import_map.json) thay cho https://esm.sh/@supabase/supabase-js@2.
 // 4.2: mô phỏng thêm 2 trigger của sql/4.2-google-day-di.sql (su_kien_gcal_tg: bật cờ gcal_ban + tăng sua_luc khi người dùng sửa nội dung và
 // KHÔNG đổi gcal_day_luc; su_kien_gcal_xoa_tg: xoá hẳn dòng có gcal_id => ghi vào bảng gcal_xoa_cho), order/limit/neq.
+// 4.3: mô phỏng thêm rpc khoá mềm gcal_lay_khoa/gcal_nha_khoa và bảng gcal_nhat_ky (giữ 200 dòng).
 // Mô phỏng: unique gcal_id của su_kien (lỗi 23505 khi trùng), mặc định cột khi insert, rpc('la_chu_app') theo token.
 type Row = Record<string, any>;
 const F = () => (globalThis as any).__FAKE;
@@ -62,9 +63,11 @@ class Q implements PromiseLike<{ data: any; error: any }> {
         const r = { ...(MAC_DINH[this.tb]?.() || {}), ...p };
         if (this.tb === 'su_kien' && r.gcal_day_luc == null) r.gcal_ban = r.gcal_id == null && r.xoa_luc == null;
         if (this.tb === 'su_kien' && r.gcal_id != null && [...D, ...moi].some((x) => x.gcal_id === r.gcal_id)) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "su_kien_gcal_id_uidx"' } };
+        if (this.tb === 'gcal_nhat_ky') { r.id = (f.seqNK = (f.seqNK || 0) + 1); r.luc = r.luc || new Date().toISOString(); }
         moi.push(r);
       }
       D.push(...moi);
+      if (this.tb === 'gcal_nhat_ky' && D.length > 200) D.splice(0, D.length - 200); // trigger SQL 4.3 giữ 200 dòng gần nhất
       return { data: null, error: null };
     }
     let out = JSON.parse(JSON.stringify(m));
@@ -78,9 +81,21 @@ export function createClient(_url: string, _key: string, opts?: any) {
   const auth = opts?.global?.headers?.Authorization;
   return {
     from: (tb: string) => new Q(tb),
-    rpc: async (fn: string) => {
+    rpc: async (fn: string, args?: any) => {
+      const f = F();
+      if (fn === 'gcal_lay_khoa' || fn === 'gcal_nha_khoa') { // mô phỏng 2 hàm SQL 4.3 (khoá mềm nguyên tử, có hạn)
+        f.nhatKy.push({ op: 'rpc', t: fn, pl: null });
+        if (f.loiRpcKhoa) return { data: null, error: { message: 'rpc loi gia' } };
+        const D: Row[] = (f.db.gcal_trang_thai ||= []);
+        let r = D.find((x) => x.id === 1);
+        if (!r) { r = { id: 1 }; D.push(r); }
+        if (fn === 'gcal_nha_khoa') { r.khoa_den = null; return { data: null, error: null }; }
+        if (r.khoa_den && t(r.khoa_den) > Date.now()) return { data: false, error: null };
+        r.khoa_den = new Date(Date.now() + Math.max(5, args?.giay ?? 0) * 1000).toISOString();
+        return { data: true, error: null };
+      }
       if (fn !== 'la_chu_app') return { data: null, error: { message: 'rpc lạ' } };
-      const f = F(); f.nhatKy.push({ op: 'rpc', t: fn, pl: null });
+      f.nhatKy.push({ op: 'rpc', t: fn, pl: null });
       return { data: auth === f.tokenChu ? true : false, error: null };
     },
   };

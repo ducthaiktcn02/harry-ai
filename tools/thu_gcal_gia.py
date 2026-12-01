@@ -1,5 +1,5 @@
 """Chạy bộ kiểm Edge Function gcal-dong-bo (phần thuần + index.ts với Supabase GIẢ) qua Deno, KHÔNG cho phép mạng.
-Ghi log vào docs/bang-chung/4.2/test-gcal-gia.txt
+Ghi log vào docs/bang-chung/4.3/test-gcal-gia.txt
 Chạy: py -3.12 tools/thu_gcal_gia.py
 """
 import glob, json, os, shutil, subprocess, sys
@@ -22,7 +22,7 @@ kq = json.loads(p.stdout.strip().splitlines()[-1])
 dong = [f'[{"ĐẠT" if k["dat"] else "TRƯỢT"}] {k["ten"]}' + ('' if k['dat'] or not k['chi_tiet'] else f'\n        -> {k["chi_tiet"]}') for k in kq]
 ver = subprocess.run([deno, '--version'], capture_output=True, text=True).stdout.splitlines()[0]
 out = '\n'.join(dong) + f'\n\n{sum(k["dat"] for k in kq)}/{len(kq)} ĐẠT ({ver}; chạy không có --allow-net: không mở mạng thật)\n'
-d = goc / 'docs' / 'bang-chung' / '4.2'
+d = goc / 'docs' / 'bang-chung' / '4.3'
 d.mkdir(parents=True, exist_ok=True)
 (d / 'test-gcal-gia.txt').write_text(out, encoding='utf-8')
 print(out)

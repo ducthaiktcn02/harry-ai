@@ -1,0 +1,7 @@
+Chạy lại toàn bộ bộ test cũ tools/thu_*_gia.py sau khi làm 4.3 (2026-12-01). Bằng chứng cũ giữ nguyên (đã khôi phục sau khi chạy).
+thu_ban_tin_gia 39/39 | thu_ban_tin_giao_dien_gia ĐẠT | thu_ban_tin_gui_gia 92/92 | thu_gcal_giao_dien_gia (4.1/4.2) ĐẠT
+thu_hoa_hong_gia 39/39 | thu_lap_gia ĐẠT | thu_lich_gia (không lỗi JS) | thu_mat_mang_gia ĐẠT | thu_nhac_gia ĐẠT
+thu_nhac_video_gia 28/28 | thu_push_gia ĐẠT | thu_thongbao_gia ĐẠT | thu_tro_ly_gia ĐẠT | thu_video_bang_gia 79/79
+thu_video_gia 81/81 | thu_vuot_gia ĐẠT | thu_widget_gia 69/69 | thu_y_tuong_gia ĐẠT
+thu_gcal_gia (4.1+4.2 cũ + 4.3 mới): xem test-gcal-gia.txt (215/215). Giao diện 4.3: thu-giao-dien-gcal-4.3.txt (8/8).
+(Ghi chú: 2 bài test cũ thu_lap/lich/vuot cần tham số thư mục ra, đã chạy với thư mục tạm.)

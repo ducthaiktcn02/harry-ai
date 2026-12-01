@@ -334,6 +334,15 @@ main{flex:1;overflow:auto;position:relative;min-width:0}
           <div id="gcGhi" style="font-size:13px;margin-bottom:10px" hidden></div>
           <div id="gcLoi" style="font-size:13px;color:#d93025;margin-bottom:10px" hidden></div>
           <div id="gcLoiDay" style="font-size:13px;color:#d93025;margin-bottom:10px" hidden></div>
+          <div id="gcTdBox" style="margin-bottom:10px" hidden>
+            <label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer"><input type="checkbox" id="gcTuDong" style="width:18px;height:18px"> Tự động đồng bộ mỗi 5 phút</label>
+            <div class="muted" id="gcTdInfo" style="font-size:13px;margin-top:4px"></div>
+          </div>
+          <div id="gcNk" style="margin-bottom:10px" hidden>
+            <div style="font-size:13px;font-weight:600;margin-bottom:4px">Nhật ký xung đột gần nhất</div>
+            <div id="gcNkDs" style="font-size:12.5px"></div>
+            <button class="btn-out" id="gcNkThem" style="margin-top:6px" hidden>Xem thêm</button>
+          </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn-xanh" id="gcKetNoi">Kết nối Google Calendar</button>
             <button class="btn-xanh" id="gcDongBo">Đồng bộ ngay</button>
@@ -454,6 +463,7 @@ async function batDau() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'y_tuong' }, async () => { await taiYTuong(); veY(); if ($('p-rac').classList.contains('on')) veRac(); if ($('p-tin').classList.contains('on')) veTin(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'video_aff' }, async () => { await taiVideo(); veVideo(); if ($('p-rac').classList.contains('on')) veRac(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gcal_trang_thai' }, () => { taiGc(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gcal_nhat_ky' }, () => { taiGc(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ban_tin' }, async () => { if ($('p-tin').classList.contains('on')) { await taiBanTin(); veTin(); } })
       .subscribe();
     document.addEventListener('visibilitychange', async () => { if (!document.hidden && user) { await Promise.all([taiSuKien(), taiYTuong(), taiVideo()]); veLich(); veY(); veVideo(); } });
@@ -1326,13 +1336,14 @@ $('tbThu').onclick = async () => {
 
 /* ---------- Google Calendar (4.1): kết nối + kéo sự kiện về ---------- */
 const GC_SCOPE = 'https://www.googleapis.com/auth/calendar.events'; // 4.2: đọc + tạo/sửa/xoá sự kiện (đủ cho đồng bộ 2 chiều, không đụng cài đặt lịch)
-let GC = null, gcLoiTai = '', gcBan = false;
+let GC = null, gcLoiTai = '', gcBan = false, GCNK = [], gcNkMo = false;
 async function taiGc() {
   try {
     const r = await sb.from('gcal_trang_thai').select('*').maybeSingle();
     if (r.error) { gcLoiTai = loiMang(r.error.message) ? 'Cần có mạng để xem trạng thái.' : 'Chưa dùng được (đã chạy sql/4.1-google-calendar.sql chưa?)'; GC = null; }
     else { GC = r.data || null; gcLoiTai = ''; }
   } catch (e) { gcLoiTai = 'Chưa dùng được: ' + (e.message || e); GC = null; }
+  try { const n = await sb.from('gcal_nhat_ky').select('*').order('id', { ascending: false }).limit(30); GCNK = n.error ? [] : (n.data || []); } catch (_) { GCNK = []; }
   veGc();
 }
 function veGc() {
@@ -1359,6 +1370,16 @@ function veGc() {
   $('gcGhi').hidden = !ghi; $('gcGhi').textContent = ghi;
   $('gcLoiDay').hidden = !loiDay; $('gcLoiDay').textContent = loiDay ? 'Lỗi đẩy sang Google: ' + loiDay : '';
   $('gcKetNoi').hidden = !ketNoi; $('gcKetNoi').textContent = nhan; $('gcDongBo').hidden = !dongBo; $('gcNgat').hidden = !ngat;
+  const ketNoiXong = !!(g.da_ket_noi && !gcLoiTai);
+  $('gcTdBox').hidden = !ketNoiXong;
+  if (ketNoiXong) {
+    $('gcTuDong').checked = g.tu_dong !== false;
+    $('gcTdInfo').textContent = (g.tu_dong === false ? 'Đang TẮT: chỉ đồng bộ khi bạn bấm “Đồng bộ ngay”. ' : 'Đang bật: app tự đẩy và kéo khoảng mỗi 5 phút. ') + 'Đồng bộ cuối: ' + (g.lan_dong_bo_cuoi ? ngay(g.lan_dong_bo_cuoi) : 'chưa có') + (g.tu_dong_cuoi ? ' · lượt tự động cuối: ' + ngay(g.tu_dong_cuoi) : '') + (g.loi_lien_tiep > 0 ? ' · lỗi liên tiếp: ' + g.loi_lien_tiep + ' lượt' : '') + '.';
+  }
+  const nk = GCNK || [];
+  $('gcNk').hidden = !(ketNoiXong && nk.length);
+  $('gcNkDs').innerHTML = nk.slice(0, gcNkMo ? 30 : 5).map((x) => '<div style="padding:4px 0;border-top:1px solid #eee"><b>' + esc(ngay(x.luc)) + '</b> · ' + esc(x.tieu_de || '') + ' · bên giữ lại: ' + (x.ben_thang === 'google' ? 'Google' : 'Harry AI') + '<div class="muted">' + esc(x.tom_tat || '') + '</div></div>').join('');
+  $('gcNkThem').hidden = nk.length <= 5; $('gcNkThem').textContent = gcNkMo ? 'Thu gọn' : 'Xem thêm (' + (nk.length - 5) + ')';
   $('gcDongBo').disabled = gcBan; $('gcDongBo').textContent = gcBan ? 'Đang đồng bộ…' : 'Đồng bộ ngay';
 }
 async function goiGc(hanhDong, extra, tk) {
@@ -1405,6 +1426,7 @@ async function dongBoGc(imLang) {
     if (GC && GC.co_quyen_ghi) await dayDiGc(tk); // đẩy trước để phần vừa sửa ở Harry không bị kéo ngược
     const { res, j } = await goiGc('keo_ve', null, tk);
     if (!res.ok || !j.ok) toast('Đồng bộ lỗi: ' + loiGc(res, j));
+    else if (j.dang_chay) toast('Đang có lượt đồng bộ khác chạy, thử lại sau ít giây');
     else toast((imLang ? 'Đã kéo về ' : 'Đã đồng bộ: ') + j.tong + ' sự kiện (' + j.moi + ' mới, ' + j.cap_nhat + ' cập nhật, ' + j.vao_thung_rac + ' vào thùng rác)');
   } catch (e) { toast('Đồng bộ lỗi: ' + (e.message || e)); }
   finally { gcBan = false; await taiGc(); try { await taiSuKien(); veLich(); } catch (_) { /* bỏ qua */ } }
@@ -1437,6 +1459,17 @@ $('gcKetNoi').onclick = () => {
   sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, scopes: GC_SCOPE, queryParams: { access_type: 'offline', prompt: 'consent' } } });
 };
 $('gcDongBo').onclick = () => dongBoGc(false);
+$('gcNkThem').onclick = () => { gcNkMo = !gcNkMo; veGc(); };
+$('gcTuDong').onchange = async () => {
+  const bat = $('gcTuDong').checked;
+  try {
+    const tk = await tkHienTai(); if (!tk) { $('gcTuDong').checked = !bat; return toast('Hãy đăng nhập lại'); }
+    const { res, j } = await goiGc('dat_tu_dong', { bat }, tk);
+    if (!res.ok || !j.ok) { $('gcTuDong').checked = !bat; toast('Chưa đổi được công tắc: ' + loiGc(res, j)); }
+    else toast(bat ? 'Đã bật tự động đồng bộ' : 'Đã tắt tự động đồng bộ (vẫn bấm Đồng bộ ngay được)');
+  } catch (e) { $('gcTuDong').checked = !bat; toast('Chưa đổi được công tắc: ' + (e.message || e)); }
+  await taiGc();
+};
 $('gcNgat').onclick = async () => {
   if (!confirm('Ngắt kết nối Google Calendar? Các sự kiện đã kéo về vẫn giữ nguyên trong Lịch.')) return;
   try {

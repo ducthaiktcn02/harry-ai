@@ -18,6 +18,7 @@ export function coQuyenGhi(scope: string | null | undefined): boolean {
 export type GThoiGian = { date?: string; dateTime?: string; timeZone?: string };
 export type GSuKien = {
   id?: string; recurringEventId?: string; status?: string; summary?: string; description?: string; updated?: string; start?: GThoiGian; end?: GThoiGian;
+  originalStartTime?: GThoiGian; // 4.3: lần bung của chuỗi lặp: thời điểm gốc của lần đó (kể cả lần bị xoá riêng)
 };
 export type DongMoi = {
   gcal_id: string; tieu_de: string; ghi_chu: string | null; bat_dau: string; ket_thuc: string; ca_ngay: boolean; gcal_sua_luc: string | null;
@@ -25,7 +26,89 @@ export type DongMoi = {
 export type DongCu = {
   id: string; gcal_id: string; gcal_sua_luc: string | null; xoa_luc: string | null;
   gcal_ban?: boolean; lap?: string; // 4.2: ban = có thay đổi ở Harry AI chưa đẩy; lap != 'none' = sự kiện lặp (gốc)
+  // 4.3: nội dung + giờ sửa cuối ở Harry (để xử lý xung đột "sửa sau cùng thắng")
+  sua_luc?: string; tieu_de?: string; ghi_chu?: string | null; bat_dau?: string; ket_thuc?: string; ca_ngay?: boolean;
+  lap_den?: string | null; lap_ngoai?: string[] | null;
 };
+
+// ===================== 4.3: xung đột "sửa sau cùng thắng" + nhật ký =====================
+export type NhatKyMoi = {
+  su_kien_id: string | null; tieu_de: string; loai: 'xung_dot' | 'xoa_le'; ben_thang: 'harry' | 'google'; tom_tat: string; ban_cu: Record<string, unknown> | null;
+};
+
+// Quy tắc: bên có thời điểm sửa SAU hơn thắng (Harry: su_kien.sua_luc; Google: trường "updated"). Bằng nhau / không biết giờ Google => Harry thắng (an toàn hơn: không bỏ bản người dùng vừa gõ).
+export function sauCungThang(suaLucHarry: string | null | undefined, updatedGoogle: string | null | undefined): 'harry' | 'google' {
+  const h = suaLucHarry ? Date.parse(suaLucHarry) : NaN, g = updatedGoogle ? Date.parse(updatedGoogle) : NaN;
+  if (isNaN(g)) return 'harry';
+  if (isNaN(h)) return 'harry'; // không biết giờ sửa ở Harry: giữ bản Harry (không bao giờ ghi đè thầm)
+  return g > h ? 'google' : 'harry';
+}
+
+const gioHienThi = (iso: string | undefined) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (isNaN(t)) return '?';
+  const d = new Date(t + VN).toISOString();
+  return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+};
+const cat = (x: unknown, n = 60) => { const s = String(x ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+
+type NoiDungSo = { tieu_de?: string; ghi_chu?: string | null; bat_dau?: string; ket_thuc?: string; ca_ngay?: boolean };
+// Những điểm khác nhau (tiếng Việt, ngắn) từ phiên bản a sang b. Rỗng = giống nhau.
+export function khacNoiDung(a: NoiDungSo, b: NoiDungSo): string[] {
+  const out: string[] = [];
+  if ((a.tieu_de || '').trim() !== (b.tieu_de || '').trim()) out.push(`tiêu đề “${cat(a.tieu_de)}” → “${cat(b.tieu_de)}”`);
+  if ((a.ghi_chu || '').trim() !== (b.ghi_chu || '').trim()) out.push(`ghi chú “${cat(a.ghi_chu, 40)}” → “${cat(b.ghi_chu, 40)}”`);
+  const sai = (x?: string, y?: string) => Date.parse(x || '') !== Date.parse(y || '');
+  if (sai(a.bat_dau, b.bat_dau)) out.push(`bắt đầu ${gioHienThi(a.bat_dau)} → ${gioHienThi(b.bat_dau)}`);
+  if (sai(a.ket_thuc, b.ket_thuc)) out.push(`kết thúc ${gioHienThi(a.ket_thuc)} → ${gioHienThi(b.ket_thuc)}`);
+  if (!!a.ca_ngay !== !!b.ca_ngay) out.push(b.ca_ngay ? 'thành cả ngày' : 'bỏ cả ngày');
+  return out;
+}
+
+// Bản chụp đầy đủ một dòng Harry (để lưu vào nhật ký trước khi bị ghi đè)
+export function chupDong(r: { tieu_de?: string; ghi_chu?: string | null; bat_dau?: string; ket_thuc?: string; ca_ngay?: boolean; xoa_luc?: string | null; lap?: string; lap_den?: string | null; lap_ngoai?: string[] | null; sua_luc?: string }): Record<string, unknown> {
+  return { tieu_de: r.tieu_de, ghi_chu: r.ghi_chu ?? null, bat_dau: r.bat_dau, ket_thuc: r.ket_thuc, ca_ngay: !!r.ca_ngay, xoa_luc: r.xoa_luc ?? null, lap: r.lap, lap_den: r.lap_den ?? null, lap_ngoai: r.lap_ngoai ?? null, sua_luc: r.sua_luc };
+}
+
+export const patchTuGoogle = (d: DongMoi, bay: string): Record<string, unknown> => ({
+  tieu_de: d.tieu_de, ghi_chu: d.ghi_chu, bat_dau: d.bat_dau, ket_thuc: d.ket_thuc, ca_ngay: d.ca_ngay, gcal_sua_luc: d.gcal_sua_luc, sua_luc: bay,
+});
+
+// Google đã đổi sự kiện này kể từ lần đồng bộ trước? (updated khác gcal_sua_luc đã lưu)
+const googleDoi = (cu: { gcal_sua_luc?: string | null }, upd: string | null | undefined) => {
+  const g = upd ? Date.parse(upd) : NaN;
+  if (isNaN(g)) return false;
+  return !cu.gcal_sua_luc || Date.parse(cu.gcal_sua_luc) !== g;
+};
+
+export type KqXungDot =
+  | { kq: 'khong' }                                                              // Google không đổi / không khác nội dung: cứ đẩy bình thường
+  | { kq: 'harry'; log?: NhatKyMoi }                                             // Harry thắng: đẩy lên Google (ghi log nếu ghi đè bản khác)
+  | { kq: 'google'; patch: Record<string, unknown>; log?: NhatKyMoi };          // Google thắng: kéo về Harry, KHÔNG đẩy
+
+// Trước khi đẩy một dòng Harry đang "bẩn" lên Google: xem Google có đổi sự kiện đó từ lần đồng bộ trước không (ev = sự kiện Google vừa GET về).
+export function giaiXungDot(r: DongDay, ev: GSuKien, bay: string): KqXungDot {
+  if (!googleDoi(r, ev.updated)) return { kq: 'khong' };
+  const gThang = sauCungThang(r.sua_luc, ev.updated) === 'google';
+  const base = { su_kien_id: r.id, tieu_de: r.tieu_de, loai: 'xung_dot' as const };
+  if (ev.status === 'cancelled') {
+    if (r.xoa_luc) return { kq: 'khong' }; // cả hai cùng xoá
+    if (gThang) return { kq: 'google', patch: { xoa_luc: bay, sua_luc: bay }, log: { ...base, ben_thang: 'google', tom_tat: 'Bạn sửa ở Harry AI nhưng Google xoá sự kiện sau đó → sự kiện được chuyển vào thùng rác (bản của bạn còn trong thùng rác và nhật ký).', ban_cu: chupDong(r) } };
+    return { kq: 'harry', log: { ...base, ben_thang: 'harry', tom_tat: 'Google đã xoá sự kiện nhưng bạn sửa ở Harry AI sau đó → sự kiện được tạo lại bên Google bằng bản của bạn.', ban_cu: null } };
+  }
+  const m = anhXaSuKien(ev);
+  if (!m || m.loai !== 'sk') return { kq: 'khong' };
+  const khac = khacNoiDung(r, m.dong);
+  if (r.xoa_luc) { // Harry bỏ vào thùng rác, Google sửa
+    if (gThang) return { kq: 'google', patch: { ...patchTuGoogle(m.dong, bay), xoa_luc: null }, log: { ...base, ben_thang: 'google', tom_tat: 'Bạn xoá ở Harry AI nhưng Google sửa sau đó → sự kiện được khôi phục bằng bản Google' + (khac.length ? ': ' + khac.join('; ') : '') + '.', ban_cu: chupDong(r) } };
+    return { kq: 'harry', log: { ...base, ben_thang: 'harry', tom_tat: 'Bạn xoá ở Harry AI sau khi Google sửa → Google xoá theo; bản Google trước đó lưu trong nhật ký' + (khac.length ? ': ' + khac.join('; ') : '') + '.', ban_cu: { ...m.dong } } };
+  }
+  if (!khac.length) return { kq: 'khong' };
+  if (gThang) return { kq: 'google', patch: patchTuGoogle(m.dong, bay), log: { ...base, ben_thang: 'google', tom_tat: 'Bản ở Harry AI bị thay bằng bản Google (Google sửa sau): ' + khac.join('; ') + '.', ban_cu: chupDong(r) } };
+  return { kq: 'harry', log: { ...base, ben_thang: 'harry', tom_tat: 'Bản ở Google bị thay bằng bản Harry AI (Harry sửa sau); bản Google cũ lưu trong nhật ký. Khác nhau (Harry → Google): ' + khac.join('; ') + '.', ban_cu: { ...m.dong } } };
+}
+
+
 
 const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CO_MUI_GIO = /(Z|[+-]\d{2}:?\d{2})$/i;
@@ -71,7 +154,8 @@ export function anhXaSuKien(g: GSuKien): KqAnhXa {
 }
 
 export type KeHoach = {
-  them: DongMoi[]; sua: { id: string; patch: Record<string, unknown> }[]; huy: string[]; // huy = id dòng su_kien cần đưa vào thùng rác
+  them: DongMoi[]; sua: { id: string; patch: Record<string, unknown>; nhatKy?: NhatKyMoi }[]; huy: string[]; // huy = id dòng su_kien cần đưa vào thùng rác
+  huyLog: Map<string, NhatKyMoi>; // 4.3: huỷ do Google xoá SAU lần sửa ở Harry (cần ghi nhật ký trước)
   boQua: number; khongDoc: number; tong: number; // tong = số sự kiện (không huỷ) Google trả về
   daThay: Set<string>; // mọi gcal_id Google nhắc tới (kể cả đã huỷ)
 };
@@ -80,7 +164,7 @@ export type KeHoach = {
 // boQuaGoc (4.2): gcal_id của sự kiện Harry AI đã đẩy sang Google (sự kiện LẶP, hoặc dòng đang chờ xoá bên Google).
 // Mọi lần bung (recurringEventId) của gốc đó, và chính sự kiện đó, bị bỏ qua => cái vừa đẩy sang không bị kéo lại thành bản mới.
 export function lapKeHoach(events: GSuKien[], daCo: Map<string, DongCu>, bay: string, boQuaGoc?: Set<string>): KeHoach {
-  const kh: KeHoach = { them: [], sua: [], huy: [], boQua: 0, khongDoc: 0, tong: 0, daThay: new Set() };
+  const kh: KeHoach = { them: [], sua: [], huy: [], huyLog: new Map(), boQua: 0, khongDoc: 0, tong: 0, daThay: new Set() };
   const gap = new Set<string>();
   for (const g of events) {
     if (boQuaGoc && g && ((typeof g.recurringEventId === 'string' && boQuaGoc.has(g.recurringEventId)) || (typeof g.id === 'string' && boQuaGoc.has(g.id)))) {
@@ -95,19 +179,33 @@ export function lapKeHoach(events: GSuKien[], daCo: Map<string, DongCu>, bay: st
     if (gap.has(id)) continue; // trùng giữa các trang
     gap.add(id);
     const cu = daCo.get(id);
-    if (m.loai === 'huy') { if (cu && !cu.xoa_luc && !cu.gcal_ban) kh.huy.push(cu.id); else kh.boQua++; continue; } // dòng có thay đổi chưa đẩy: giữ (Harry thắng, sẽ đẩy lại)
+    if (m.loai === 'huy') {
+      if (!cu || cu.xoa_luc) { kh.boQua++; continue; }
+      if (!cu.gcal_ban) { kh.huy.push(cu.id); continue; }
+      // Dòng có thay đổi chưa đẩy: Google xoá SAU lần sửa cuối ở Harry thì Google thắng (vào thùng rác, KHÔNG xoá cứng); không thì Harry thắng, sẽ được tạo lại
+      if (googleDoi(cu, g.updated) && sauCungThang(cu.sua_luc, g.updated) === 'google') {
+        kh.huy.push(cu.id);
+        kh.huyLog.set(cu.id, { su_kien_id: cu.id, tieu_de: cu.tieu_de || '', loai: 'xung_dot', ben_thang: 'google', tom_tat: 'Bạn sửa ở Harry AI nhưng Google xoá sự kiện sau đó → sự kiện được chuyển vào thùng rác (bản của bạn còn trong thùng rác và nhật ký).', ban_cu: chupDong(cu) });
+      } else kh.boQua++;
+      continue;
+    }
     kh.tong++;
     if (!cu) { kh.them.push(m.dong); continue; }
-    if (cu.xoa_luc) { kh.boQua++; continue; } // người dùng đã bỏ vào thùng rác: không tự hồi sinh
-    if (cu.gcal_ban) { kh.boQua++; continue; } // 4.2: vừa sửa ở Harry AI mà chưa đẩy => KHÔNG ghi đè (không mất dữ liệu)
-    if (cu.gcal_sua_luc && m.dong.gcal_sua_luc && Date.parse(cu.gcal_sua_luc) === Date.parse(m.dong.gcal_sua_luc)) { kh.boQua++; continue; }
-    kh.sua.push({
-      id: cu.id,
-      patch: {
-        tieu_de: m.dong.tieu_de, ghi_chu: m.dong.ghi_chu, bat_dau: m.dong.bat_dau, ket_thuc: m.dong.ket_thuc, ca_ngay: m.dong.ca_ngay,
-        gcal_sua_luc: m.dong.gcal_sua_luc, sua_luc: bay,
-      },
-    });
+    // 4.3 (thay quy tắc tạm của 4.2 "dòng đang bẩn thì Harry thắng"): xung đột = dòng ở Harry có thay đổi chưa đẩy MÀ Google cũng đã đổi => bên sửa SAU CÙNG thắng
+    let nhatKy: NhatKyMoi | undefined;
+    const patch: Record<string, unknown> = patchTuGoogle(m.dong, bay);
+    if (cu.xoa_luc) { // đã bỏ vào thùng rác: không tự hồi sinh, TRỪ khi lệnh xoá chưa đẩy mà Google lại sửa sau đó
+      if (!(cu.gcal_ban && googleDoi(cu, m.dong.gcal_sua_luc) && sauCungThang(cu.sua_luc, m.dong.gcal_sua_luc) === 'google')) { kh.boQua++; continue; }
+      patch.xoa_luc = null;
+      const khac = khacNoiDung(cu, m.dong);
+      nhatKy = { su_kien_id: cu.id, tieu_de: cu.tieu_de || '', loai: 'xung_dot', ben_thang: 'google', tom_tat: 'Bạn xoá ở Harry AI nhưng Google sửa sau đó → sự kiện được khôi phục bằng bản Google' + (khac.length ? ': ' + khac.join('; ') : '') + '.', ban_cu: chupDong(cu) };
+    } else if (cu.gcal_ban) {
+      if (!googleDoi(cu, m.dong.gcal_sua_luc)) { kh.boQua++; continue; } // Google không đổi: bản Harry sẽ được đẩy lên
+      if (sauCungThang(cu.sua_luc, m.dong.gcal_sua_luc) === 'harry') { kh.boQua++; continue; } // Harry sửa sau: giữ, đẩy lên (xử lý + ghi nhật ký ở day_di)
+      const khac = khacNoiDung(cu, m.dong);
+      if (khac.length) nhatKy = { su_kien_id: cu.id, tieu_de: cu.tieu_de || '', loai: 'xung_dot', ben_thang: 'google', tom_tat: 'Bản ở Harry AI bị thay bằng bản Google (Google sửa sau): ' + khac.join('; ') + '.', ban_cu: chupDong(cu) };
+    } else if (cu.gcal_sua_luc && m.dong.gcal_sua_luc && Date.parse(cu.gcal_sua_luc) === Date.parse(m.dong.gcal_sua_luc)) { kh.boQua++; continue; }
+    kh.sua.push({ id: cu.id, patch, ...(nhatKy ? { nhatKy } : {}) });
   }
   return kh;
 }
@@ -164,7 +262,7 @@ export const rutEmail = (x: unknown): string | null => (typeof x === 'string' &&
 
 export type DongDay = {
   id: string; tieu_de: string; ghi_chu: string | null; bat_dau: string; ket_thuc: string; ca_ngay: boolean;
-  xoa_luc: string | null; lap: string; lap_den: string | null; lap_ngoai: string[] | null; gcal_id: string | null; sua_luc: string;
+  xoa_luc: string | null; lap: string; lap_den: string | null; lap_ngoai: string[] | null; gcal_id: string | null; sua_luc: string; gcal_sua_luc?: string | null;
 };
 
 // Thời điểm (ms) -> 'YYYY-MM-DD' / 'YYYY-MM-DDTHH:MM:SS+07:00' / 'YYYYMMDDTHHMMSS' theo giờ VN
@@ -254,9 +352,10 @@ export function loiGhiTiengViet(kieu: KieuLoiGhi, status: number): string {
 
 // Edge Function "gcal-dong-bo" (giai đoạn 4.1): kết nối Google Calendar (lịch CHÍNH) và KÉO sự kiện về bảng su_kien.
 // Giai đoạn 4.2: thêm hành động day_di = ĐẨY tạo/sửa/xoá sự kiện từ bảng su_kien sang Google (lịch chính).
-// Hành động (POST JSON { hanh_dong }): luu_khoa { refresh_token, email? } | keo_ve | day_di | ngat_ket_noi.
-// Quyền: chủ app (token đăng nhập + la_chu_app()) cho mọi hành động; hoặc header x-cron-key = CRON_KEY (chỉ keo_ve và day_di, dành cho 4.3).
-// Secrets (Supabase > Edge Functions > Secrets): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CRON_KEY.
+// Giai đoạn 4.3: hành động tu_dong (hẹn giờ pg_cron mỗi 5 phút: đẩy đi rồi kéo về) + xung đột "sửa sau cùng thắng" + nhật ký + báo Telegram.
+// Hành động (POST JSON { hanh_dong }): luu_khoa { refresh_token, email? } | keo_ve | day_di | tu_dong | dat_tu_dong { bat } | ngat_ket_noi.
+// Quyền: chủ app (token đăng nhập + la_chu_app()) cho mọi hành động; hoặc header x-cron-key = CRON_KEY (chỉ keo_ve, day_di, tu_dong).
+// Secrets (Supabase > Edge Functions > Secrets): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CRON_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 // SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY có sẵn tự động. Tắt "Verify JWT" khi deploy.
 // Refresh token chỉ nằm trong bảng gcal_khoa (không policy cho trình duyệt) và KHÔNG BAO GIỜ nằm trong phản hồi.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -277,6 +376,10 @@ const CHUNK = 100;
 const GOOGLE_SU_KIEN = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const TOI_DA_MOT_LAN = 50; // số dòng xử lý tối đa mỗi lần day_di (giao diện gọi lại nếu còn)
 const NGAN_SACH_MS = 45000; // dừng nhận việc mới sau 45 giây (giới hạn function ~150 giây)
+const COT_DONG = 'id,gcal_id,gcal_sua_luc,xoa_luc,gcal_ban,lap,sua_luc,tieu_de,ghi_chu,bat_dau,ket_thuc,ca_ngay,lap_den,lap_ngoai';
+const KHOA_GIAY = 170; // khoá mềm chống chạy chồng: tự hết hạn sau 170 giây (function bị cắt giữa chừng cũng không kẹt)
+const SO_LUOT_LOI_BAO = 6; // 6 lượt tự động lỗi liên tiếp (~30 phút) mới báo Telegram 1 tin
+const TOI_DA_VONG_DAY = 5; // tu_dong: đẩy tối đa 5 vòng x 50 sự kiện trong một lượt
 
 type TokenKq = { ok: true; token: string; scope: string } | { ok: false; loi: string; canKetNoiLai: boolean };
 
@@ -299,6 +402,34 @@ async function ghiTrangThai(sb: any, p: Record<string, unknown>) {
   try { await sb.from('gcal_trang_thai').upsert({ id: 1, ...p, cap_nhat_luc: new Date().toISOString() }, { onConflict: 'id' }); } catch (_) { /* không chặn */ }
 }
 
+// ===== 4.3: nhật ký xung đột, Telegram, khoá chống chạy chồng =====
+// Ghi 1 dòng nhật ký. TRẢ false nếu không ghi được: khi đó KHÔNG được ghi đè bản nào (bảo đảm không mất dữ liệu).
+async function ghiNhatKy(sb: any, n: NhatKyMoi): Promise<boolean> {
+  try { const w = await sb.from('gcal_nhat_ky').insert({ su_kien_id: n.su_kien_id, tieu_de: n.tieu_de, loai: n.loai, ben_thang: n.ben_thang, tom_tat: n.tom_tat.slice(0, 900), ban_cu: n.ban_cu }); return !w.error; }
+  catch (_) { return false; }
+}
+async function guiTelegram(text: string): Promise<boolean> {
+  const tk = Deno.env.get('TELEGRAM_BOT_TOKEN'), chat = Deno.env.get('TELEGRAM_CHAT_ID');
+  if (!tk || !chat) return false;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${tk}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text }), signal: AbortSignal.timeout(10000) });
+    return res.ok;
+  } catch (_) { return false; }
+}
+// Mất khoá (Google thu hồi / hết hạn): nhắn Telegram ĐÚNG 1 lần cho mỗi lần mất (cờ da_bao_mat_khoa; luu_khoa thành công thì xoá cờ để lần mất sau báo lại)
+async function baoMatKhoa(sb: any) {
+  try {
+    const r = await sb.from('gcal_trang_thai').select('da_bao_mat_khoa').eq('id', 1).maybeSingle();
+    if (r.error || (r.data && r.data.da_bao_mat_khoa === true)) return;
+    if (await guiTelegram('⚠️ Harry AI: Google Calendar không còn cho phép đồng bộ (Google đã thu hồi quyền hoặc khoá hết hạn). Vào Cài đặt > Google Calendar bấm “Kết nối lại”. Dữ liệu của bạn vẫn còn nguyên; chỉ là tạm ngừng đồng bộ.')) await ghiTrangThai(sb, { da_bao_mat_khoa: true });
+  } catch (_) { /* không chặn */ }
+}
+// Khoá mềm (rpc nguyên tử trong SQL 4.3). Chưa chạy SQL 4.3 / rpc lỗi => cho chạy (không chặn)
+async function layKhoa(sb: any): Promise<boolean> {
+  try { const r = await sb.rpc('gcal_lay_khoa', { giay: KHOA_GIAY }); if (r.error) return true; return r.data !== false; } catch (_) { return true; }
+}
+async function nhaKhoa(sb: any) { try { await sb.rpc('gcal_nha_khoa'); } catch (_) { /* không chặn */ } }
+
 // ===== 4.2: đẩy Harry AI -> Google =====
 type KqGoogle = { status: number; j: any };
 async function gGoi(token: string, method: string, id: string | null, body?: unknown): Promise<KqGoogle> {
@@ -318,16 +449,17 @@ const thanhCong = (s: number) => s >= 200 && s < 300;
 // Lỗi buộc dừng cả đợt đẩy (làm tiếp lần sau)
 class DungSom extends Error { constructor(public kieu: KieuLoiGhi, public status: number) { super(kieu); } }
 
-async function dayDi(sb: any, token: string, coGhi: boolean, loiCuoi: (l: string, c?: boolean) => Promise<Response>): Promise<Response> {
+type Kq = Record<string, any>;
+async function dayDi(sb: any, token: string, coGhi: boolean, loiCuoi: (l: string, c?: boolean) => Promise<Kq>): Promise<Kq> {
   // Chưa có quyền ghi: bỏ qua êm (không lỗi, không đụng dữ liệu); các thay đổi vẫn nằm chờ (gcal_ban) tới khi cấp quyền
   if (!coGhi) {
     await ghiTrangThai(sb, { co_quyen_ghi: false });
-    return json({ ok: true, day: 0, tao: 0, sua: 0, xoa: 0, thieu_quyen_ghi: true, con_lai: false });
+    return { ok: true, day: 0, tao: 0, sua: 0, xoa: 0, xung_dot: 0, thieu_quyen_ghi: true, con_lai: false };
   }
   const bat = Date.now();
   const tt = await sb.from('gcal_trang_thai').select('so_da_day').eq('id', 1).maybeSingle();
   if (tt.error) return loiCuoi('Đọc trạng thái lỗi (đã chạy sql/4.2-google-day-di.sql chưa?)');
-  let tao = 0, sua = 0, xoa = 0, loiHong = 0, thu = 0;
+  let tao = 0, sua = 0, xoa = 0, loiHong = 0, thu = 0, xungDot = 0;
   let loi: string | null = null, thieuQuyen = false, hetHan = false, conLai = false;
 
   // Lưu kết quả một dòng: (1) gcal_id + updated của Google; (2) xoá cờ bẩn CHỈ KHI người dùng chưa sửa tiếp trong lúc đẩy
@@ -365,13 +497,35 @@ async function dayDi(sb: any, token: string, coGhi: boolean, loiCuoi: (l: string
     return null;
   };
 
+  // 4.3: trước khi ghi đè sự kiện Google đã có: xem Google có đổi nó kể từ lần đồng bộ trước không. Bên sửa SAU CÙNG thắng; bản bị ghi đè được lưu vào nhật ký.
+  // Trả 'tiep' = cứ đẩy; 'xong' = Google thắng (đã kéo về Harry, không đẩy); 'bo' = không ghi được nhật ký nên KHÔNG đụng bên nào (làm lại lượt sau)
+  const kiemXung = async (r: DongDay): Promise<'tiep' | 'xong' | 'bo'> => {
+    if (!r.gcal_id) return 'tiep';
+    const k = await gGoi(token, 'GET', r.gcal_id);
+    if (!thanhCong(k.status)) { kiemLoi(k); return 'tiep'; } // 404/410: đã mất bên Google, để luồng cũ xử lý (Harry thắng, tạo lại)
+    const bay = new Date().toISOString();
+    const kq = giaiXungDot(r, k.j as GSuKien, bay);
+    if (kq.kq === 'khong') return 'tiep';
+    if (kq.log) { if (!(await ghiNhatKy(sb, kq.log))) { loiHong++; return 'bo'; } xungDot++; }
+    if (kq.kq === 'harry') return 'tiep';
+    const w = await sb.from('su_kien').update({ ...kq.patch, gcal_day_luc: bay, gcal_ban: false }).eq('id', r.id).eq('sua_luc', r.sua_luc);
+    if (w.error) throw new Error('Ghi bản Google về Harry lỗi: ' + String(w.error.message || '').slice(0, 150));
+    return 'xong';
+  };
+
   const xuLy = async (r: DongDay) => {
+    if (r.gcal_id && await kiemXung(r) !== 'tiep') return;
     if (r.xoa_luc) { // vào thùng rác => xoá bên Google (giữ gcal_id để khôi phục được)
       if (!r.gcal_id) { await luuDong(r, null, null); return; } // chưa từng đẩy: không có gì để xoá
       const k = await gGoi(token, 'DELETE', r.gcal_id);
-      if (thanhCong(k.status)) xoa++;
-      else if (kiemLoi(k) !== 'mat') { loiHong++; return; } // 404/410: đã mất bên Google => coi như xong
-      await luuDong(r, null, null);
+      let upd: string | null = null;
+      if (thanhCong(k.status)) {
+        xoa++;
+        // DELETE không trả giờ "updated": lấy lại sự kiện đã huỷ để nhớ giờ đó (nếu không, lần khôi phục sau sẽ tưởng "Google vừa xoá" => nhầm xung đột)
+        const g2 = await gGoi(token, 'GET', r.gcal_id);
+        if (thanhCong(g2.status) && typeof g2.j.updated === 'string') upd = g2.j.updated;
+      } else if (kiemLoi(k) !== 'mat') { loiHong++; return; } // 404/410: đã mất bên Google => coi như xong
+      await luuDong(r, null, upd);
       return;
     }
     if (!r.gcal_id) { // sự kiện mới (hoặc khôi phục dòng chưa từng đẩy)
@@ -431,11 +585,11 @@ async function dayDi(sb: any, token: string, coGhi: boolean, loiCuoi: (l: string
   if (thu > 0 || loi || thieuQuyen) { tr.lan_day_cuoi = new Date().toISOString(); tr.so_da_day = tong; tr.loi_day_cuoi = thieuQuyen ? loiGhiTiengViet('thieu_quyen', 403) : loi; }
   if (hetHan) { tr.da_ket_noi = false; tr.can_ket_noi_lai = true; }
   await ghiTrangThai(sb, tr);
-  if (hetHan) await sb.from('gcal_khoa').delete().eq('id', 1);
-  return json({
-    ok: !loi && !thieuQuyen, day, tao, sua, xoa, loi_dong: loiHong, con_lai: conLai && !hetHan && !thieuQuyen,
+  if (hetHan) { await sb.from('gcal_khoa').delete().eq('id', 1); await baoMatKhoa(sb); }
+  return {
+    ok: !loi && !thieuQuyen, day, tao, sua, xoa, xung_dot: xungDot, loi_dong: loiHong, con_lai: conLai && !hetHan && !thieuQuyen,
     ...(thieuQuyen ? { thieu_quyen_ghi: true } : {}), ...(loi ? { loi, can_ket_noi_lai: hetHan } : {}),
-  });
+  };
 }
 
 Deno.serve(async (req: Request) => {
@@ -462,8 +616,8 @@ Deno.serve(async (req: Request) => {
   try { b = await req.json(); } catch (_) { return json({ loi: 'Nội dung không phải JSON' }, 400); }
   if (!b || typeof b !== 'object' || Array.isArray(b)) return json({ loi: 'Nội dung không hợp lệ' }, 400);
   const hd = b.hanh_dong;
-  if (hd !== 'luu_khoa' && hd !== 'keo_ve' && hd !== 'day_di' && hd !== 'ngat_ket_noi') return json({ loi: 'Hành động không hợp lệ' }, 400);
-  if (laCron && hd !== 'keo_ve' && hd !== 'day_di') return json({ loi: 'Khoá hẹn giờ chỉ được kéo về / đẩy đi' }, 403);
+  if (hd !== 'luu_khoa' && hd !== 'keo_ve' && hd !== 'day_di' && hd !== 'tu_dong' && hd !== 'dat_tu_dong' && hd !== 'ngat_ket_noi') return json({ loi: 'Hành động không hợp lệ' }, 400);
+  if (laCron && hd !== 'keo_ve' && hd !== 'day_di' && hd !== 'tu_dong') return json({ loi: 'Khoá hẹn giờ chỉ được kéo về / đẩy đi / tự động' }, 403);
 
   // ----- luu_khoa -----
   if (hd === 'luu_khoa') {
@@ -474,8 +628,17 @@ Deno.serve(async (req: Request) => {
     if (t.scope && !t.scope.includes(SCOPE_LICH)) return thatBai('Google chưa cấp quyền xem lịch (bạn có thể đã bỏ chọn ô Calendar). Hãy bấm Kết nối lại và tick đủ quyền.', { can_ket_noi_lai: true });
     const w = await sb.from('gcal_khoa').upsert({ id: 1, refresh_token: b.refresh_token, email, cap_nhat_luc: new Date().toISOString() }, { onConflict: 'id' });
     if (w.error) return thatBai('Không lưu được khoá (đã chạy sql/4.1-google-calendar.sql chưa?)');
-    await ghiTrangThai(sb, { da_ket_noi: true, email, loi_cuoi: null, can_ket_noi_lai: false, co_quyen_ghi: coQuyenGhi(t.scope), loi_day_cuoi: null });
+    await ghiTrangThai(sb, { da_ket_noi: true, email, loi_cuoi: null, can_ket_noi_lai: false, co_quyen_ghi: coQuyenGhi(t.scope), loi_day_cuoi: null, da_bao_mat_khoa: false, loi_lien_tiep: 0 });
     return json({ ok: true, email, co_quyen_ghi: coQuyenGhi(t.scope) });
+  }
+
+  // ----- dat_tu_dong (công tắc trong Cài đặt; chỉ chủ app) -----
+  if (hd === 'dat_tu_dong') {
+    if (typeof b.bat !== 'boolean') return json({ loi: 'Thiếu giá trị bật/tắt' }, 400);
+    await ghiTrangThai(sb, { tu_dong: b.bat, loi_lien_tiep: 0 });
+    const r = await sb.from('gcal_trang_thai').select('tu_dong').eq('id', 1).maybeSingle();
+    if (r.error || !r.data || r.data.tu_dong !== b.bat) return thatBai('Không lưu được công tắc (đã chạy sql/4.3-hen-gio-gcal.sql chưa?)');
+    return json({ ok: true, tu_dong: b.bat });
   }
 
   // ----- ngat_ket_noi -----
@@ -490,23 +653,69 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true });
   }
 
-  // ----- keo_ve / day_di: cần khoá + access token -----
-  const loiCuoi = async (loi: string, canKetNoiLai = false, extra: Record<string, unknown> = {}) => {
+  // ----- keo_ve / day_di / tu_dong: cần khoá chống chạy chồng + khoá Google + access token -----
+  if (!(await layKhoa(sb))) {
+    // Đang có lượt khác chạy: hẹn giờ bỏ qua êm; thủ công thì báo để thử lại sau ít giây
+    return hd === 'tu_dong' ? json({ ok: true, bo_qua: 'dang_chay' }) : json({ ok: false, dang_chay: true, loi: 'Đang có một lượt đồng bộ khác chạy. Thử lại sau ít giây.' });
+  }
+  try { return json(await chayDongBo(sb, hd)); } finally { await nhaKhoa(sb); }
+});
+
+async function chayDongBo(sb: any, hd: string): Promise<Kq> {
+  const loiCuoi = async (loi: string, canKetNoiLai = false, extra: Record<string, unknown> = {}): Promise<Kq> => {
     await ghiTrangThai(sb, canKetNoiLai ? { da_ket_noi: false, loi_cuoi: loi, can_ket_noi_lai: true } : { loi_cuoi: loi });
-    return thatBai(loi, { can_ket_noi_lai: canKetNoiLai, ...extra });
+    if (canKetNoiLai) await baoMatKhoa(sb);
+    return { ok: false, loi, can_ket_noi_lai: canKetNoiLai, ...extra };
   };
+  const tuDong = hd === 'tu_dong';
+  let tt: any = null;
+  if (tuDong) {
+    const r = await sb.from('gcal_trang_thai').select('*').eq('id', 1).maybeSingle();
+    tt = r && !r.error ? r.data : null;
+    if (tt && tt.tu_dong === false) return { ok: true, bo_qua: 'tat' }; // công tắc tắt: bỏ qua êm (vẫn cho "Đồng bộ ngay" thủ công)
+  }
   const k = await sb.from('gcal_khoa').select('refresh_token').eq('id', 1).maybeSingle();
-  if (k.error) return thatBai('Không đọc được khoá (đã chạy sql/4.1-google-calendar.sql chưa?)');
-  if (!k.data || !k.data.refresh_token) return thatBai('Chưa kết nối Google Calendar. Vào Cài đặt > Google Calendar > Kết nối.');
+  if (k.error) return { ok: false, loi: 'Không đọc được khoá (đã chạy sql/4.1-google-calendar.sql chưa?)' };
+  if (!k.data || !k.data.refresh_token) {
+    if (tuDong) { if (tt && tt.can_ket_noi_lai) await baoMatKhoa(sb); return { ok: true, bo_qua: 'chua_ket_noi' }; }
+    return { ok: false, loi: 'Chưa kết nối Google Calendar. Vào Cài đặt > Google Calendar > Kết nối.' };
+  }
   const t = await doiToken(k.data.refresh_token);
   if (!t.ok) {
     if (t.canKetNoiLai) await sb.from('gcal_khoa').delete().eq('id', 1); // khoá đã vô dụng: xoá đi, người dùng kết nối lại
-    return loiCuoi(t.loi, t.canKetNoiLai);
+    const kq = await loiCuoi(t.loi, t.canKetNoiLai);
+    return tuDong ? await soLuotLoi(sb, tt, kq) : kq;
   }
 
   const coGhi = coQuyenGhi(t.scope);
   if (hd === 'day_di') return await dayDi(sb, t.token, coGhi, loiCuoi);
+  if (!tuDong) return await keoVe(sb, t.token, coGhi, loiCuoi);
 
+  // tu_dong: ĐẨY rồi KÉO (phần vừa sửa ở Harry không bị kéo ngược)
+  let day: Kq | null = null;
+  for (let i = 0; i < TOI_DA_VONG_DAY; i++) {
+    day = await dayDi(sb, t.token, coGhi, loiCuoi);
+    if (!day.ok || !day.con_lai) break;
+  }
+  if (day && day.can_ket_noi_lai) return await soLuotLoi(sb, tt, { ...day, ok: false });
+  const keo = await keoVe(sb, t.token, coGhi, loiCuoi);
+  const loi = !keo.ok ? keo.loi : (day && !day.ok && !day.thieu_quyen_ghi ? day.loi : null);
+  const kq: Kq = { ok: keo.ok && !loi, day, keo, ...(loi ? { loi, can_ket_noi_lai: !!keo.can_ket_noi_lai } : {}) };
+  return await soLuotLoi(sb, tt, kq);
+}
+
+// tu_dong: cập nhật đếm lỗi liên tiếp. Mất khoá: đã báo Telegram ở chỗ phát hiện (1 lần). Lỗi tạm: đủ SO_LUOT_LOI_BAO lượt liên tiếp mới báo đúng 1 tin.
+async function soLuotLoi(sb: any, tt: any, kq: Kq): Promise<Kq> {
+  const bay = new Date().toISOString();
+  if (kq.ok) { await ghiTrangThai(sb, { loi_lien_tiep: 0, tu_dong_cuoi: bay }); return kq; }
+  if (kq.can_ket_noi_lai) { await ghiTrangThai(sb, { loi_lien_tiep: 0, tu_dong_cuoi: bay }); return kq; }
+  const n = ((tt && typeof tt.loi_lien_tiep === 'number') ? tt.loi_lien_tiep : 0) + 1;
+  await ghiTrangThai(sb, { loi_lien_tiep: n, tu_dong_cuoi: bay });
+  if (n === SO_LUOT_LOI_BAO) await guiTelegram(`⚠️ Harry AI: đồng bộ Google Calendar tự động đã lỗi ${n} lượt liên tiếp (khoảng ${n * 5} phút). Lỗi gần nhất: ${String(kq.loi || 'không rõ').slice(0, 300)}\nDữ liệu của bạn không mất; app sẽ tự thử lại. Nếu lỗi kéo dài, vào Cài đặt > Google Calendar xem chi tiết.`);
+  return kq;
+}
+
+async function keoVe(sb: any, token: string, coGhi: boolean, loiCuoi: (l: string, c?: boolean) => Promise<Kq>): Promise<Kq> {
   const now = Date.now();
   const cs = cuaSo(now);
   const events: GSuKien[] = [];
@@ -515,7 +724,7 @@ Deno.serve(async (req: Request) => {
     const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'true', maxResults: '250', timeMin: cs.tu, timeMax: cs.den, orderBy: 'startTime' });
     if (pageToken) q.set('pageToken', pageToken);
     let res: Response;
-    try { res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?' + q.toString(), { headers: { Authorization: 'Bearer ' + t.token }, signal: AbortSignal.timeout(20000) }); }
+    try { res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?' + q.toString(), { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) }); }
     catch (_) { return loiCuoi('Không kết nối được tới Google Calendar (mạng hoặc quá thời gian chờ).'); }
     const j: any = await res.json().catch(() => ({}));
     if (!res.ok) { const l = dichLoiGoogle(res.status, j, 'lich'); return loiCuoi(l.loi, l.canKetNoiLai); }
@@ -529,7 +738,7 @@ Deno.serve(async (req: Request) => {
   const ids = [...new Set(events.map((e) => e && e.id).filter((x): x is string => typeof x === 'string' && !!x))];
   const daCo = new Map<string, DongCu>();
   for (let i = 0; i < ids.length; i += CHUNK) {
-    const r = await sb.from('su_kien').select('id,gcal_id,gcal_sua_luc,xoa_luc,gcal_ban,lap').in('gcal_id', ids.slice(i, i + CHUNK));
+    const r = await sb.from('su_kien').select(COT_DONG).in('gcal_id', ids.slice(i, i + CHUNK));
     if (r.error) return loiCuoi('Đọc su_kien lỗi (đã chạy sql/4.1-google-calendar.sql chưa?)');
     for (const d of (r.data || []) as DongCu[]) daCo.set(d.gcal_id, d);
   }
@@ -551,14 +760,22 @@ Deno.serve(async (req: Request) => {
   if (!doDang) {
     const trongCuaSo: DongCu[] = [];
     for (let from = 0; ; from += 1000) {
-      const r = await sb.from('su_kien').select('id,gcal_id,gcal_sua_luc,xoa_luc,gcal_ban,lap').not('gcal_id', 'is', null).is('xoa_luc', null).gte('bat_dau', cs.tu).lt('bat_dau', cs.den).range(from, from + 999);
+      const r = await sb.from('su_kien').select(COT_DONG).not('gcal_id', 'is', null).is('xoa_luc', null).gte('bat_dau', cs.tu).lt('bat_dau', cs.den).range(from, from + 999);
       if (r.error) return loiCuoi('Đọc su_kien lỗi (đã chạy sql/4.1-google-calendar.sql chưa?)');
       trongCuaSo.push(...((r.data || []) as DongCu[]));
       if (!r.data || r.data.length < 1000) break;
     }
     mat = bienMat(trongCuaSo, kh.daThay);
   }
-  const huy = [...new Set([...kh.huy, ...mat])];
+  let huy = [...new Set([...kh.huy, ...mat])];
+  let xungDot = 0, boQuaLoiNhatKy = 0;
+  // 4.3: ghi nhật ký TRƯỚC khi ghi đè; không ghi được nhật ký thì giữ nguyên dòng (không mất dữ liệu), làm lại lượt sau
+  huy = (await Promise.all(huy.map(async (id) => {
+    const n = kh.huyLog.get(id);
+    if (!n) return id;
+    if (await ghiNhatKy(sb, n)) { xungDot++; return id; }
+    boQuaLoiNhatKy++; return null;
+  }))).filter((x): x is string => !!x);
 
   // Ghi
   for (let i = 0; i < kh.them.length; i += CHUNK) {
@@ -566,6 +783,7 @@ Deno.serve(async (req: Request) => {
     if (w.error) return loiCuoi('Lưu sự kiện mới lỗi: ' + String(w.error.message || '').slice(0, 200));
   }
   for (const s of kh.sua) {
+    if (s.nhatKy) { if (!(await ghiNhatKy(sb, s.nhatKy))) { boQuaLoiNhatKy++; continue; } xungDot++; }
     const w = await sb.from('su_kien').update({ ...s.patch, gcal_day_luc: bay, gcal_ban: false }).eq('id', s.id);
     if (w.error) return loiCuoi('Cập nhật sự kiện lỗi: ' + String(w.error.message || '').slice(0, 200));
   }
@@ -575,8 +793,9 @@ Deno.serve(async (req: Request) => {
   }
 
   await ghiTrangThai(sb, { da_ket_noi: true, lan_dong_bo_cuoi: bay, so_su_kien_keo: kh.tong, loi_cuoi: null, can_ket_noi_lai: false, co_quyen_ghi: coGhi });
-  return json({
-    ok: true, tong: kh.tong, moi: kh.them.length, cap_nhat: kh.sua.length, vao_thung_rac: huy.length, bo_qua: kh.boQua, khong_doc: kh.khongDoc,
+  return {
+    ok: true, tong: kh.tong, moi: kh.them.length, cap_nhat: kh.sua.length - boQuaLoiNhatKy, vao_thung_rac: huy.length, bo_qua: kh.boQua, khong_doc: kh.khongDoc, xung_dot: xungDot,
+    ...(boQuaLoiNhatKy ? { canh_bao: 'Chưa ghi được nhật ký xung đột nên giữ nguyên một số sự kiện (đã chạy sql/4.3-hen-gio-gcal.sql chưa?).' } : {}),
     ...(doDang ? { canh_bao: 'Quá nhiều sự kiện, chỉ kéo được một phần; chưa kiểm tra sự kiện bị xoá.' } : {}),
-  });
-});
+  };
+}

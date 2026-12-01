@@ -1,0 +1,9 @@
+  ĐẠT   Công tắc tự động hiện, đang BẬT, có dòng 'lần đồng bộ cuối' và 'lượt tự động cuối'
+  ĐẠT   Nhật ký xung đột hiện đúng 5 dòng mới nhất + nút 'Xem thêm (3)'
+  ĐẠT   Xem thêm: hiện đủ 8 dòng; bấm lần nữa thu về 5
+  ĐẠT   Gạt tắt: gọi dat_tu_dong {bat:false} kèm token; giao diện ghi 'Đang TẮT'; Đồng bộ ngay vẫn còn
+  ĐẠT   Lưu công tắc lỗi: công tắc trả về trạng thái cũ (tắt) và có thông báo
+  ĐẠT   Realtime: trạng thái đổi tự cập nhật (bật lại, lỗi liên tiếp 3); ít hơn 5 nhật ký thì không có nút Xem thêm
+  ĐẠT   Mất khoá: báo 'Cần kết nối lại', ẩn công tắc + nhật ký
+  ĐẠT   Không có lỗi JavaScript
+KẾT QUẢ: TẤT CẢ ĐẠT

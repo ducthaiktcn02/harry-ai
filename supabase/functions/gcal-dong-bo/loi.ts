@@ -16,6 +16,7 @@ export function coQuyenGhi(scope: string | null | undefined): boolean {
 export type GThoiGian = { date?: string; dateTime?: string; timeZone?: string };
 export type GSuKien = {
   id?: string; recurringEventId?: string; status?: string; summary?: string; description?: string; updated?: string; start?: GThoiGian; end?: GThoiGian;
+  originalStartTime?: GThoiGian; // 4.3: lần bung của chuỗi lặp: thời điểm gốc của lần đó (kể cả lần bị xoá riêng)
 };
 export type DongMoi = {
   gcal_id: string; tieu_de: string; ghi_chu: string | null; bat_dau: string; ket_thuc: string; ca_ngay: boolean; gcal_sua_luc: string | null;
@@ -23,7 +24,89 @@ export type DongMoi = {
 export type DongCu = {
   id: string; gcal_id: string; gcal_sua_luc: string | null; xoa_luc: string | null;
   gcal_ban?: boolean; lap?: string; // 4.2: ban = có thay đổi ở Harry AI chưa đẩy; lap != 'none' = sự kiện lặp (gốc)
+  // 4.3: nội dung + giờ sửa cuối ở Harry (để xử lý xung đột "sửa sau cùng thắng")
+  sua_luc?: string; tieu_de?: string; ghi_chu?: string | null; bat_dau?: string; ket_thuc?: string; ca_ngay?: boolean;
+  lap_den?: string | null; lap_ngoai?: string[] | null;
 };
+
+// ===================== 4.3: xung đột "sửa sau cùng thắng" + nhật ký =====================
+export type NhatKyMoi = {
+  su_kien_id: string | null; tieu_de: string; loai: 'xung_dot' | 'xoa_le'; ben_thang: 'harry' | 'google'; tom_tat: string; ban_cu: Record<string, unknown> | null;
+};
+
+// Quy tắc: bên có thời điểm sửa SAU hơn thắng (Harry: su_kien.sua_luc; Google: trường "updated"). Bằng nhau / không biết giờ Google => Harry thắng (an toàn hơn: không bỏ bản người dùng vừa gõ).
+export function sauCungThang(suaLucHarry: string | null | undefined, updatedGoogle: string | null | undefined): 'harry' | 'google' {
+  const h = suaLucHarry ? Date.parse(suaLucHarry) : NaN, g = updatedGoogle ? Date.parse(updatedGoogle) : NaN;
+  if (isNaN(g)) return 'harry';
+  if (isNaN(h)) return 'harry'; // không biết giờ sửa ở Harry: giữ bản Harry (không bao giờ ghi đè thầm)
+  return g > h ? 'google' : 'harry';
+}
+
+const gioHienThi = (iso: string | undefined) => {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (isNaN(t)) return '?';
+  const d = new Date(t + VN).toISOString();
+  return `${d.slice(11, 16)} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+};
+const cat = (x: unknown, n = 60) => { const s = String(x ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
+
+type NoiDungSo = { tieu_de?: string; ghi_chu?: string | null; bat_dau?: string; ket_thuc?: string; ca_ngay?: boolean };
+// Những điểm khác nhau (tiếng Việt, ngắn) từ phiên bản a sang b. Rỗng = giống nhau.
+export function khacNoiDung(a: NoiDungSo, b: NoiDungSo): string[] {
+  const out: string[] = [];
+  if ((a.tieu_de || '').trim() !== (b.tieu_de || '').trim()) out.push(`tiêu đề “${cat(a.tieu_de)}” → “${cat(b.tieu_de)}”`);
+  if ((a.ghi_chu || '').trim() !== (b.ghi_chu || '').trim()) out.push(`ghi chú “${cat(a.ghi_chu, 40)}” → “${cat(b.ghi_chu, 40)}”`);
+  const sai = (x?: string, y?: string) => Date.parse(x || '') !== Date.parse(y || '');
+  if (sai(a.bat_dau, b.bat_dau)) out.push(`bắt đầu ${gioHienThi(a.bat_dau)} → ${gioHienThi(b.bat_dau)}`);
+  if (sai(a.ket_thuc, b.ket_thuc)) out.push(`kết thúc ${gioHienThi(a.ket_thuc)} → ${gioHienThi(b.ket_thuc)}`);
+  if (!!a.ca_ngay !== !!b.ca_ngay) out.push(b.ca_ngay ? 'thành cả ngày' : 'bỏ cả ngày');
+  return out;
+}
+
+// Bản chụp đầy đủ một dòng Harry (để lưu vào nhật ký trước khi bị ghi đè)
+export function chupDong(r: { tieu_de?: string; ghi_chu?: string | null; bat_dau?: string; ket_thuc?: string; ca_ngay?: boolean; xoa_luc?: string | null; lap?: string; lap_den?: string | null; lap_ngoai?: string[] | null; sua_luc?: string }): Record<string, unknown> {
+  return { tieu_de: r.tieu_de, ghi_chu: r.ghi_chu ?? null, bat_dau: r.bat_dau, ket_thuc: r.ket_thuc, ca_ngay: !!r.ca_ngay, xoa_luc: r.xoa_luc ?? null, lap: r.lap, lap_den: r.lap_den ?? null, lap_ngoai: r.lap_ngoai ?? null, sua_luc: r.sua_luc };
+}
+
+export const patchTuGoogle = (d: DongMoi, bay: string): Record<string, unknown> => ({
+  tieu_de: d.tieu_de, ghi_chu: d.ghi_chu, bat_dau: d.bat_dau, ket_thuc: d.ket_thuc, ca_ngay: d.ca_ngay, gcal_sua_luc: d.gcal_sua_luc, sua_luc: bay,
+});
+
+// Google đã đổi sự kiện này kể từ lần đồng bộ trước? (updated khác gcal_sua_luc đã lưu)
+const googleDoi = (cu: { gcal_sua_luc?: string | null }, upd: string | null | undefined) => {
+  const g = upd ? Date.parse(upd) : NaN;
+  if (isNaN(g)) return false;
+  return !cu.gcal_sua_luc || Date.parse(cu.gcal_sua_luc) !== g;
+};
+
+export type KqXungDot =
+  | { kq: 'khong' }                                                              // Google không đổi / không khác nội dung: cứ đẩy bình thường
+  | { kq: 'harry'; log?: NhatKyMoi }                                             // Harry thắng: đẩy lên Google (ghi log nếu ghi đè bản khác)
+  | { kq: 'google'; patch: Record<string, unknown>; log?: NhatKyMoi };          // Google thắng: kéo về Harry, KHÔNG đẩy
+
+// Trước khi đẩy một dòng Harry đang "bẩn" lên Google: xem Google có đổi sự kiện đó từ lần đồng bộ trước không (ev = sự kiện Google vừa GET về).
+export function giaiXungDot(r: DongDay, ev: GSuKien, bay: string): KqXungDot {
+  if (!googleDoi(r, ev.updated)) return { kq: 'khong' };
+  const gThang = sauCungThang(r.sua_luc, ev.updated) === 'google';
+  const base = { su_kien_id: r.id, tieu_de: r.tieu_de, loai: 'xung_dot' as const };
+  if (ev.status === 'cancelled') {
+    if (r.xoa_luc) return { kq: 'khong' }; // cả hai cùng xoá
+    if (gThang) return { kq: 'google', patch: { xoa_luc: bay, sua_luc: bay }, log: { ...base, ben_thang: 'google', tom_tat: 'Bạn sửa ở Harry AI nhưng Google xoá sự kiện sau đó → sự kiện được chuyển vào thùng rác (bản của bạn còn trong thùng rác và nhật ký).', ban_cu: chupDong(r) } };
+    return { kq: 'harry', log: { ...base, ben_thang: 'harry', tom_tat: 'Google đã xoá sự kiện nhưng bạn sửa ở Harry AI sau đó → sự kiện được tạo lại bên Google bằng bản của bạn.', ban_cu: null } };
+  }
+  const m = anhXaSuKien(ev);
+  if (!m || m.loai !== 'sk') return { kq: 'khong' };
+  const khac = khacNoiDung(r, m.dong);
+  if (r.xoa_luc) { // Harry bỏ vào thùng rác, Google sửa
+    if (gThang) return { kq: 'google', patch: { ...patchTuGoogle(m.dong, bay), xoa_luc: null }, log: { ...base, ben_thang: 'google', tom_tat: 'Bạn xoá ở Harry AI nhưng Google sửa sau đó → sự kiện được khôi phục bằng bản Google' + (khac.length ? ': ' + khac.join('; ') : '') + '.', ban_cu: chupDong(r) } };
+    return { kq: 'harry', log: { ...base, ben_thang: 'harry', tom_tat: 'Bạn xoá ở Harry AI sau khi Google sửa → Google xoá theo; bản Google trước đó lưu trong nhật ký' + (khac.length ? ': ' + khac.join('; ') : '') + '.', ban_cu: { ...m.dong } } };
+  }
+  if (!khac.length) return { kq: 'khong' };
+  if (gThang) return { kq: 'google', patch: patchTuGoogle(m.dong, bay), log: { ...base, ben_thang: 'google', tom_tat: 'Bản ở Harry AI bị thay bằng bản Google (Google sửa sau): ' + khac.join('; ') + '.', ban_cu: chupDong(r) } };
+  return { kq: 'harry', log: { ...base, ben_thang: 'harry', tom_tat: 'Bản ở Google bị thay bằng bản Harry AI (Harry sửa sau); bản Google cũ lưu trong nhật ký. Khác nhau (Harry → Google): ' + khac.join('; ') + '.', ban_cu: { ...m.dong } } };
+}
+
+
 
 const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CO_MUI_GIO = /(Z|[+-]\d{2}:?\d{2})$/i;
@@ -69,7 +152,8 @@ export function anhXaSuKien(g: GSuKien): KqAnhXa {
 }
 
 export type KeHoach = {
-  them: DongMoi[]; sua: { id: string; patch: Record<string, unknown> }[]; huy: string[]; // huy = id dòng su_kien cần đưa vào thùng rác
+  them: DongMoi[]; sua: { id: string; patch: Record<string, unknown>; nhatKy?: NhatKyMoi }[]; huy: string[]; // huy = id dòng su_kien cần đưa vào thùng rác
+  huyLog: Map<string, NhatKyMoi>; // 4.3: huỷ do Google xoá SAU lần sửa ở Harry (cần ghi nhật ký trước)
   boQua: number; khongDoc: number; tong: number; // tong = số sự kiện (không huỷ) Google trả về
   daThay: Set<string>; // mọi gcal_id Google nhắc tới (kể cả đã huỷ)
 };
@@ -78,7 +162,7 @@ export type KeHoach = {
 // boQuaGoc (4.2): gcal_id của sự kiện Harry AI đã đẩy sang Google (sự kiện LẶP, hoặc dòng đang chờ xoá bên Google).
 // Mọi lần bung (recurringEventId) của gốc đó, và chính sự kiện đó, bị bỏ qua => cái vừa đẩy sang không bị kéo lại thành bản mới.
 export function lapKeHoach(events: GSuKien[], daCo: Map<string, DongCu>, bay: string, boQuaGoc?: Set<string>): KeHoach {
-  const kh: KeHoach = { them: [], sua: [], huy: [], boQua: 0, khongDoc: 0, tong: 0, daThay: new Set() };
+  const kh: KeHoach = { them: [], sua: [], huy: [], huyLog: new Map(), boQua: 0, khongDoc: 0, tong: 0, daThay: new Set() };
   const gap = new Set<string>();
   for (const g of events) {
     if (boQuaGoc && g && ((typeof g.recurringEventId === 'string' && boQuaGoc.has(g.recurringEventId)) || (typeof g.id === 'string' && boQuaGoc.has(g.id)))) {
@@ -93,19 +177,33 @@ export function lapKeHoach(events: GSuKien[], daCo: Map<string, DongCu>, bay: st
     if (gap.has(id)) continue; // trùng giữa các trang
     gap.add(id);
     const cu = daCo.get(id);
-    if (m.loai === 'huy') { if (cu && !cu.xoa_luc && !cu.gcal_ban) kh.huy.push(cu.id); else kh.boQua++; continue; } // dòng có thay đổi chưa đẩy: giữ (Harry thắng, sẽ đẩy lại)
+    if (m.loai === 'huy') {
+      if (!cu || cu.xoa_luc) { kh.boQua++; continue; }
+      if (!cu.gcal_ban) { kh.huy.push(cu.id); continue; }
+      // Dòng có thay đổi chưa đẩy: Google xoá SAU lần sửa cuối ở Harry thì Google thắng (vào thùng rác, KHÔNG xoá cứng); không thì Harry thắng, sẽ được tạo lại
+      if (googleDoi(cu, g.updated) && sauCungThang(cu.sua_luc, g.updated) === 'google') {
+        kh.huy.push(cu.id);
+        kh.huyLog.set(cu.id, { su_kien_id: cu.id, tieu_de: cu.tieu_de || '', loai: 'xung_dot', ben_thang: 'google', tom_tat: 'Bạn sửa ở Harry AI nhưng Google xoá sự kiện sau đó → sự kiện được chuyển vào thùng rác (bản của bạn còn trong thùng rác và nhật ký).', ban_cu: chupDong(cu) });
+      } else kh.boQua++;
+      continue;
+    }
     kh.tong++;
     if (!cu) { kh.them.push(m.dong); continue; }
-    if (cu.xoa_luc) { kh.boQua++; continue; } // người dùng đã bỏ vào thùng rác: không tự hồi sinh
-    if (cu.gcal_ban) { kh.boQua++; continue; } // 4.2: vừa sửa ở Harry AI mà chưa đẩy => KHÔNG ghi đè (không mất dữ liệu)
-    if (cu.gcal_sua_luc && m.dong.gcal_sua_luc && Date.parse(cu.gcal_sua_luc) === Date.parse(m.dong.gcal_sua_luc)) { kh.boQua++; continue; }
-    kh.sua.push({
-      id: cu.id,
-      patch: {
-        tieu_de: m.dong.tieu_de, ghi_chu: m.dong.ghi_chu, bat_dau: m.dong.bat_dau, ket_thuc: m.dong.ket_thuc, ca_ngay: m.dong.ca_ngay,
-        gcal_sua_luc: m.dong.gcal_sua_luc, sua_luc: bay,
-      },
-    });
+    // 4.3 (thay quy tắc tạm của 4.2 "dòng đang bẩn thì Harry thắng"): xung đột = dòng ở Harry có thay đổi chưa đẩy MÀ Google cũng đã đổi => bên sửa SAU CÙNG thắng
+    let nhatKy: NhatKyMoi | undefined;
+    const patch: Record<string, unknown> = patchTuGoogle(m.dong, bay);
+    if (cu.xoa_luc) { // đã bỏ vào thùng rác: không tự hồi sinh, TRỪ khi lệnh xoá chưa đẩy mà Google lại sửa sau đó
+      if (!(cu.gcal_ban && googleDoi(cu, m.dong.gcal_sua_luc) && sauCungThang(cu.sua_luc, m.dong.gcal_sua_luc) === 'google')) { kh.boQua++; continue; }
+      patch.xoa_luc = null;
+      const khac = khacNoiDung(cu, m.dong);
+      nhatKy = { su_kien_id: cu.id, tieu_de: cu.tieu_de || '', loai: 'xung_dot', ben_thang: 'google', tom_tat: 'Bạn xoá ở Harry AI nhưng Google sửa sau đó → sự kiện được khôi phục bằng bản Google' + (khac.length ? ': ' + khac.join('; ') : '') + '.', ban_cu: chupDong(cu) };
+    } else if (cu.gcal_ban) {
+      if (!googleDoi(cu, m.dong.gcal_sua_luc)) { kh.boQua++; continue; } // Google không đổi: bản Harry sẽ được đẩy lên
+      if (sauCungThang(cu.sua_luc, m.dong.gcal_sua_luc) === 'harry') { kh.boQua++; continue; } // Harry sửa sau: giữ, đẩy lên (xử lý + ghi nhật ký ở day_di)
+      const khac = khacNoiDung(cu, m.dong);
+      if (khac.length) nhatKy = { su_kien_id: cu.id, tieu_de: cu.tieu_de || '', loai: 'xung_dot', ben_thang: 'google', tom_tat: 'Bản ở Harry AI bị thay bằng bản Google (Google sửa sau): ' + khac.join('; ') + '.', ban_cu: chupDong(cu) };
+    } else if (cu.gcal_sua_luc && m.dong.gcal_sua_luc && Date.parse(cu.gcal_sua_luc) === Date.parse(m.dong.gcal_sua_luc)) { kh.boQua++; continue; }
+    kh.sua.push({ id: cu.id, patch, ...(nhatKy ? { nhatKy } : {}) });
   }
   return kh;
 }
@@ -162,7 +260,7 @@ export const rutEmail = (x: unknown): string | null => (typeof x === 'string' &&
 
 export type DongDay = {
   id: string; tieu_de: string; ghi_chu: string | null; bat_dau: string; ket_thuc: string; ca_ngay: boolean;
-  xoa_luc: string | null; lap: string; lap_den: string | null; lap_ngoai: string[] | null; gcal_id: string | null; sua_luc: string;
+  xoa_luc: string | null; lap: string; lap_den: string | null; lap_ngoai: string[] | null; gcal_id: string | null; sua_luc: string; gcal_sua_luc?: string | null;
 };
 
 // Thời điểm (ms) -> 'YYYY-MM-DD' / 'YYYY-MM-DDTHH:MM:SS+07:00' / 'YYYYMMDDTHHMMSS' theo giờ VN
