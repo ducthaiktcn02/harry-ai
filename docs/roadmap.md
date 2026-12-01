@@ -87,7 +87,7 @@ Quyết định: làm **B trước, A sau** (B dùng lại lịch + nhắc việ
 - Bằng chứng: ảnh tổng hợp, log test, ảnh rà điện thoại.
 - **Cổng 3 (cuối mốc 3):** người dùng dùng thử thật.
 
-### MỐC 4 — Đồng bộ 2 chiều Google Calendar (lịch chính)
+### MỐC 4 — Đồng bộ 2 chiều Google Calendar (lịch chính) — ✅ XONG 2026-12-01 (4.1–4.3 chạy thật, người dùng chốt)
 
 #### 4.1 Kết nối Google Calendar + kéo về
 - Làm: thêm quyền Calendar vào đăng nhập Google, lưu khoá làm mới (refresh token) an toàn trong Supabase (không lộ ra trang web); Edge Function kéo sự kiện lịch chính về `su_kien` (có cột lưu id Google, thời điểm đồng bộ). **Lưu ý rủi ro:** Google Cloud đang ở chế độ Testing → khoá hết hạn ~7 ngày; cần chuyển "In production" (người dùng duy nhất, chấp nhận cảnh báo "chưa xác minh") — hướng dẫn người dùng làm.
